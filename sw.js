@@ -1,4 +1,4 @@
-const CACHE = 'xd-tree-cache-1';
+const CACHE = 'xd-tree-cache-3';
 
 const ASSETS = [
   './',
@@ -19,6 +19,7 @@ const ASSETS = [
   './vendor/three/addons/postprocessing/RenderPass.js',
   './vendor/three/addons/postprocessing/UnrealBloomPass.js',
   './vendor/three/addons/postprocessing/OutputPass.js',
+  './vendor/three/addons/geometries/RoundedBoxGeometry.js',
   './vendor/three/addons/shaders/CopyShader.js',
   './vendor/three/addons/shaders/LuminosityHighPassShader.js',
   './vendor/three/addons/shaders/OutputShader.js'

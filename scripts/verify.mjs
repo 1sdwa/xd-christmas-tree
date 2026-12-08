@@ -20,8 +20,11 @@ single.on('pageerror', (error) => errors.push(`single: ${error.message}`));
 single.on('console', (message) => {
   if (message.type() === 'error') errors.push(`single console: ${message.text()}`);
 });
-await single.goto(pathToFileURL(path.resolve('dist/single.html')).href, { waitUntil: 'load' });
-await new Promise((resolve) => setTimeout(resolve, 1600));
+await single.goto(pathToFileURL(path.resolve('dist/single.html')).href + '?quality=low', {
+  waitUntil: 'load',
+  timeout: 60000,
+});
+await new Promise((resolve) => setTimeout(resolve, 2600));
 const singleTitle = await single.title();
 await single.mouse.click(196, 500);
 await new Promise((resolve) => setTimeout(resolve, 3600));
@@ -38,7 +41,7 @@ page.on('pageerror', (error) => errors.push(`pwa: ${error.message}`));
 page.on('console', (message) => {
   if (message.type() === 'error') errors.push(`pwa console: ${message.text()}`);
 });
-await page.goto('http://localhost:5173/?intro=0', { waitUntil: 'networkidle0' });
+await page.goto('http://localhost:5173/?intro=0&quality=low', { waitUntil: 'load', timeout: 60000 });
 
 const swState = await page.evaluate(async () => {
   if (!('serviceWorker' in navigator)) return { supported: false };

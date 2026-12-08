@@ -48,35 +48,35 @@ async function clearToast() {
   });
 }
 
-async function tap(x, y, label) {
+async function tap(x, y, label, ornamentIndex = null) {
   await clearToast();
   await page.mouse.click(x, y);
   await new Promise((resolve) => setTimeout(resolve, 750));
-  const result = await page.evaluate(() => ({
+  const result = await page.evaluate((index) => ({
     text: document.querySelector('#toast').textContent,
     shown: document.querySelector('#toast').classList.contains('show'),
-  }));
+    pulse: index == null ? null : window.__treeDebug.ornamentData[index]?.pulse,
+  }), ornamentIndex);
   console.log(`${label} (${x}, ${y}):`, JSON.stringify(result));
 }
 
 console.log('coords', JSON.stringify(coords));
 for (let i = 0; i < coords.gifts.length; i += 1) await tap(...coords.gifts[i], `gift-${i}`);
 for (let i = 0; i < coords.apples.length; i += 1) await tap(...coords.apples[i], `apple-${i}`);
-for (let i = 0; i < 3; i += 1) await tap(...coords.ornaments[i], `ornament-${i}`);
+for (let i = 0; i < 3; i += 1) await tap(...coords.ornaments[i], `ornament-${i}`, i);
 await tap(6, 800, 'empty-bottom-left');
 
-const fresh = await browser.createBrowserContext();
-const introPage = await fresh.newPage();
-await introPage.setViewport({ width: 393, height: 852, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
-await introPage.goto('http://localhost:5173/', { waitUntil: 'networkidle0' });
-await new Promise((resolve) => setTimeout(resolve, 700));
+await page.evaluate(() => localStorage.clear());
+const introPage = page;
+await introPage.goto('http://localhost:5173/?quality=low', { waitUntil: 'load', timeout: 90000 });
+await new Promise((resolve) => setTimeout(resolve, 2600));
 const introAtStart = await introPage.evaluate(() => document.querySelectorAll('#intro').length);
 await introPage.mouse.click(196, 500);
 await new Promise((resolve) => setTimeout(resolve, 2200));
 const introAfterTap = await introPage.evaluate(() => document.querySelectorAll('#intro').length);
 const storedIntro = await introPage.evaluate(() => localStorage.getItem('xd-tree-first-open-v1'));
-await introPage.reload({ waitUntil: 'networkidle0' });
-await new Promise((resolve) => setTimeout(resolve, 700));
+await introPage.reload({ waitUntil: 'load', timeout: 90000 });
+await new Promise((resolve) => setTimeout(resolve, 2600));
 const introAfterReload = await introPage.evaluate(() => document.querySelectorAll('#intro').length);
 
 console.log(

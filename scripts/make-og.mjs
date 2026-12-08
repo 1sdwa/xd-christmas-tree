@@ -13,8 +13,8 @@ const browser = await puppeteer.launch({
 
 const scenePage = await browser.newPage();
 await scenePage.setViewport({ width: 1200, height: 630, deviceScaleFactor: 1 });
-await scenePage.goto('http://localhost:5173/?intro=0', { waitUntil: 'networkidle0' });
-await new Promise((resolve) => setTimeout(resolve, 3400));
+await scenePage.goto('http://localhost:5173/?intro=0&quality=max', { waitUntil: 'networkidle0' });
+await new Promise((resolve) => setTimeout(resolve, 4800));
 await scenePage.addStyleTag({
   content: '.hero,.toolbar,.hint,.toast,.vignette{display:none!important}',
 });
