@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no" />
+  <meta name="theme-color" content="#050b14" />
+  <title>献给小邓姐姐的圣诞树</title>
+  <meta name="description" content="一棵为你点亮的圣诞树。圣诞快乐。" />
+  <meta property="og:title" content="献给小邓姐姐的圣诞树" />
+  <meta property="og:description" content="一棵为你点亮的圣诞树。圣诞快乐。" />
+  <meta property="og:type" content="website" />
+  <link rel="manifest" href="./manifest.webmanifest" />
+  <link rel="apple-touch-icon" href="./icons/apple-touch-icon.png" />
+  <link rel="icon" href="./icons/icon-192.png" type="image/png" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="圣诞树" />
+  <meta name="format-detection" content="telephone=no" />
+  <link rel="stylesheet" href="./css/style.css" />
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "./vendor/three/three.module.js",
+        "three/addons/": "./vendor/three/addons/"
+      }
+    }
+  </script>
+</head>
+<body>
+  <div id="stage">
+    <canvas id="scene" aria-label="一棵可以旋转和互动的 3D 圣诞树"></canvas>
+  </div>
+  <div class="vignette" aria-hidden="true"></div>
+
+  <header class="hero" id="hero">
+    <p class="hero-kicker">Merry Christmas · 2026</p>
+    <h1>献给小邓姐姐的圣诞树</h1>
+    <p class="hero-sub">愿这棵树，替我把祝福慢慢说给你听</p>
+  </header>
+
+  <nav class="toolbar" aria-label="画面工具">
+    <button class="tool" id="btn-theme" type="button" aria-label="切换主题" title="切换主题">
+      <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
+        <circle cx="12" cy="12" r="8.2" stroke="currentColor" stroke-width="1.4"/>
+        <circle cx="9" cy="9.4" r="1.35" fill="currentColor"/>
+        <circle cx="14.6" cy="8.4" r="1.05" fill="currentColor"/>
+        <circle cx="15.4" cy="13.6" r="1.35" fill="currentColor"/>
+        <circle cx="10.2" cy="14.9" r="1.05" fill="currentColor"/>
+      </svg>
+    </button>
+    <button class="tool" id="btn-sound" type="button" aria-label="开关音乐" title="开关音乐" aria-pressed="true">
+      <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
+        <path d="M4 9.5v5h3.1L12 18V6L7.1 9.5H4Z" fill="currentColor"/>
+        <path class="sound-wave" d="M15 9.2a4 4 0 0 1 0 5.6" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
+        <path class="sound-wave" d="M17.6 6.7a7.4 7.4 0 0 1 0 10.6" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
+        <path class="sound-slash" d="M15.4 9.4l5 5.2" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>
+      </svg>
+    </button>
+    <button class="tool" id="btn-card" type="button" aria-label="保存贺卡" title="保存贺卡">
+      <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
+        <rect x="3.5" y="5" width="17" height="14" rx="2.4" stroke="currentColor" stroke-width="1.4"/>
+        <path d="M3.8 7.2 12 13.2l8.2-6" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/>
+      </svg>
+    </button>
+  </nav>
+
+  <p class="hint" id="hint">单指旋转 · 双指缩放 · 点点树上的装饰</p>
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+  <div class="intro" id="intro">
+    <div class="intro-content">
+      <p class="eyebrow">A LITTLE GIFT FOR YOU</p>
+      <div class="gift" id="gift" aria-hidden="true">
+        <span class="gift-glow"></span>
+        <span class="gift-shadow"></span>
+        <span class="gift-body">
+          <i class="ribbon-v"></i>
+          <i class="ribbon-h"></i>
+        </span>
+        <span class="gift-lid">
+          <i class="bow bow-l"></i>
+          <i class="bow bow-r"></i>
+          <i class="bow-knot"></i>
+        </span>
+      </div>
+      <h2>有一份礼物，等你拆开</h2>
+      <p class="intro-tip">轻触任意处 · 建议打开声音</p>
+    </div>
+  </div>
+
+  <script type="module" src="./js/main.js"></script>
+</body>
+</html>

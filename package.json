@@ -1,0 +1,16 @@
+{
+  "name": "xd-christmas-tree",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "description": "献给小邓姐姐的圣诞树",
+  "scripts": {
+    "start": "node scripts/serve.mjs",
+    "icons": "node scripts/gen-icons.mjs",
+    "build:single": "node scripts/build-single.mjs"
+  },
+  "devDependencies": {
+    "esbuild": "^0.25.0",
+    "three": "^0.187.0"
+  }
+}
