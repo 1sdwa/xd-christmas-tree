@@ -943,6 +943,7 @@ let pinchStart = 0;
 let pinchRadius = 0;
 let thetaVelocity = 0;
 let phiVelocity = 0;
+let multiTouch = false;
 let lastInteract = performance.now();
 
 function pointerDistance(a, b) {
@@ -957,9 +958,13 @@ canvas.addEventListener('pointerdown', (event) => {
   phiVelocity = 0;
 
   if (pointers.size === 1) {
+    multiTouch = false;
     dragStart = { x: event.clientX, y: event.clientY, time: performance.now(), moved: 0 };
     dragLast = { x: event.clientX, y: event.clientY };
   } else if (pointers.size === 2) {
+    multiTouch = true;
+    dragStart = null;
+    dragLast = null;
     const [a, b] = [...pointers.values()];
     pinchStart = pointerDistance(a, b);
     pinchRadius = view.goalRadius;
@@ -995,9 +1000,13 @@ function endPointer(event) {
   pinchStart = 0;
 
   if (pointers.size === 0) {
-    if (dragStart && dragStart.moved < 11 && performance.now() - dragStart.time < 460) {
+    if (!multiTouch && dragStart && dragStart.moved < 11 && performance.now() - dragStart.time < 460) {
       pickAt(event.clientX, event.clientY);
     }
+    dragStart = null;
+    dragLast = null;
+    multiTouch = false;
+  } else {
     dragStart = null;
     dragLast = null;
   }
