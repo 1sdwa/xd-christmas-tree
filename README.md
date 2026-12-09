@@ -2,6 +2,12 @@
 
 一棵可以用手机旋转、缩放、点亮的 3D 圣诞树。纯静态页面，不需要后端。
 
+## 线上地址
+
+<https://1sdwa.github.io/xd-christmas-tree/>
+
+直接用手机打开即可，第一次进入会先播放拆礼物开场，之后会自动跳过。
+
 ## 本地预览
 
 ```powershell
@@ -49,4 +55,4 @@ powershell -ExecutionPolicy Bypass -File scripts/deploy.ps1 -RepoUrl "https://gi
 - 音乐由 WebAudio 实时合成，不依赖音频文件，可随时静音。
 - 点树下的苹果、礼物盒、装饰球、树顶星都有不同反应。
 - 树里藏了一颗小金球，找到会放烟花。
-- 右下角信封按钮可以把当前画面导出成贺卡。
+- 右侧信封按钮可以把当前画面导出成贺卡。
