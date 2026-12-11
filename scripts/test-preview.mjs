@@ -325,6 +325,11 @@ try {
 
   const beforeNames = new Set(await fs.readdir(downloadDir));
   await page.click('#btn-generate');
+  await page.waitForSelector('#pay:not([hidden])', { timeout: 10000 });
+  await page.click('[data-method="wechat"]');
+  await page.waitForSelector('#pay-step-confirm:not([hidden])', { timeout: 10000 });
+  await page.waitForFunction(() => !document.querySelector('#btn-paid').disabled, { timeout: 15000 });
+  await page.click('#btn-paid');
   await page.waitForSelector('#result:not([hidden])', { timeout: 60000 });
   const downloaded = await waitForNewHtml(downloadDir, beforeNames);
   const html = await fs.readFile(downloaded, 'utf8');

@@ -6,6 +6,15 @@
   const TARGET_BYTES = 350 * 1024;
   const DRAFT_KEY = ['xd', 'tree', 'builder', 'draft', 'v1'].join('-');
   const DEFAULT_SUBTITLE = '愿这棵树，替我把祝福慢慢说给你听';
+  const PAY_CONFIG_URL = './pay.config.json';
+  const DEFAULT_PAY_CONFIG = {
+    price: 5.2,
+    wechatQr: './assets/pay-wechat.png',
+    alipayQr: './assets/pay-alipay.png',
+    payee: '',
+    demo: true,
+    note: '虚拟内容，生成后不支持退款；支付遇到问题请联系店主',
+  };
   const FAVICON =
     "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%23050b14'/%3E%3Ctext x='32' y='45' font-size='36' text-anchor='middle' fill='%23f3c96b'%3E%E2%9C%A6%3C/text%3E%3C/svg%3E";
 
@@ -27,6 +36,7 @@
     photoHint: $('#photo-hint'),
     previewBtn: $('#btn-preview'),
     generateBtn: $('#btn-generate'),
+    generateLabel: $('#btn-generate-label'),
     resetBtn: $('#btn-reset'),
     result: $('#result'),
     resultMeta: $('#result-meta'),
@@ -41,6 +51,20 @@
     previewStatusText: $('#preview-status-text'),
     previewRetry: $('#preview-retry'),
     previewStatusOpen: $('#preview-status-open'),
+    pay: $('#pay'),
+    payStepMethod: $('#pay-step-method'),
+    payStepConfirm: $('#pay-step-confirm'),
+    payMethodButtons: $$('[data-method]'),
+    payBack: $('#btn-pay-back'),
+    payQr: $('#pay-qr'),
+    payQrStatus: $('#pay-qr-status'),
+    payInstruction: $('#pay-instruction'),
+    payPayee: $('#pay-payee'),
+    payNote: $('#pay-note'),
+    payNoteConfirm: $('#pay-note-confirm'),
+    payPaid: $('#btn-paid'),
+    payPaidText: $('#pay-paid-text'),
+    priceNodes: $$('[data-price]'),
     toast: $('#toast'),
   };
 
@@ -61,12 +85,37 @@
     previewLoadHandler: null,
     resultBlob: null,
     resultName: '',
+    payConfig: DEFAULT_PAY_CONFIG,
+    payStep: 'method',
+    payMethod: '',
+    payQrToken: 0,
+    payConfirming: false,
+    pendingConfig: null,
+    pendingHash: '',
+    paidHash: '',
   };
 
   let toastTimer = 0;
   let draftTimer = 0;
 
   const headerSafe = (value) => String(value).replace(/[\\/:*?"<>|\r\n]/g, '').trim();
+
+  const delay = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+  function priceText(value) {
+    const number = Number(value);
+    return `¥${(Number.isFinite(number) && number >= 0 ? number : DEFAULT_PAY_CONFIG.price).toFixed(2)}`;
+  }
+
+  function hashConfig(config) {
+    const text = JSON.stringify(config);
+    let hash = 0x811c9dc5;
+    for (let index = 0; index < text.length; index += 1) {
+      hash ^= text.charCodeAt(index);
+      hash = Math.imul(hash, 0x01000193) >>> 0;
+    }
+    return `${hash.toString(16)}-${text.length}`;
+  }
 
   function escapeHtml(value) {
     return String(value)
@@ -408,6 +457,38 @@
     return true;
   }
 
+  function applyPayConfig(config) {
+    const merged = { ...DEFAULT_PAY_CONFIG, ...(config || {}) };
+    const price = Number(merged.price);
+    merged.price = Number.isFinite(price) && price >= 0 ? price : DEFAULT_PAY_CONFIG.price;
+    merged.demo = merged.demo === true;
+    merged.wechatQr = typeof merged.wechatQr === 'string' ? merged.wechatQr : '';
+    merged.alipayQr = typeof merged.alipayQr === 'string' ? merged.alipayQr : '';
+    merged.payee = typeof merged.payee === 'string' ? merged.payee.trim() : '';
+    merged.note = typeof merged.note === 'string' && merged.note.trim() ? merged.note.trim() : DEFAULT_PAY_CONFIG.note;
+
+    state.payConfig = merged;
+    const amount = priceText(merged.price);
+    els.generateLabel.textContent = `${amount} 生成圣诞树`;
+    els.priceNodes.forEach((node) => {
+      node.textContent = amount;
+    });
+    els.payNote.textContent = merged.note;
+    els.payNoteConfirm.textContent = merged.note;
+  }
+
+  async function loadPayConfig() {
+    applyPayConfig(DEFAULT_PAY_CONFIG);
+    try {
+      const response = await fetch(PAY_CONFIG_URL, { cache: 'no-store' });
+      if (!response.ok) throw new Error(`HTTP ${response.status}`);
+      const config = await response.json();
+      applyPayConfig(config);
+    } catch (error) {
+      /* 支付配置加载失败时保留默认演示配置，页面仍可测试 */
+    }
+  }
+
   async function loadTemplate() {
     if (state.template) return state.template;
     if (state.templatePromise) return state.templatePromise;
@@ -436,9 +517,9 @@
     }
   }
 
-  async function buildGift() {
-    if (!validate()) return null;
-    const config = buildConfig();
+  async function buildGift(configOverride) {
+    if (!configOverride && !validate()) return null;
+    const config = configOverride || buildConfig();
     const template = await loadTemplate();
     const json = JSON.stringify(config).replace(/</g, '\\u003c');
     const tag = /<script\b[^>]*\bid=["']gift-config["'][^>]*>[\s\S]*?<\/script>/i;
@@ -623,6 +704,152 @@
     }
   }
 
+  function setPayStep(step) {
+    state.payStep = step;
+    els.payStepMethod.hidden = step !== 'method';
+    els.payStepConfirm.hidden = step !== 'confirm';
+  }
+
+  function resetPayButton() {
+    state.payConfirming = false;
+    els.payPaid.classList.remove('is-confirming');
+    els.payPaid.disabled = true;
+    els.payPaidText.textContent = '正在确认支付…';
+  }
+
+  function openPay(config) {
+    state.payQrToken += 1;
+    state.pendingConfig = config;
+    state.pendingHash = hashConfig(config);
+    state.payMethod = '';
+    resetPayButton();
+    setPayStep('method');
+    els.pay.hidden = false;
+    document.body.style.overflow = 'hidden';
+    setTimeout(() => {
+      const first = els.payMethodButtons[0];
+      if (first && !els.pay.hidden) first.focus({ preventScroll: true });
+    }, 80);
+  }
+
+  function closePay() {
+    state.payQrToken += 1;
+    state.payConfirming = false;
+    state.payMethod = '';
+    state.pendingConfig = null;
+    state.pendingHash = '';
+    els.pay.hidden = true;
+    els.payQr.removeAttribute('src');
+    els.payQr.hidden = true;
+    els.payQrStatus.hidden = false;
+    els.payQrStatus.classList.remove('is-warn');
+    els.payQrStatus.textContent = '正在加载收款码…';
+    resetPayButton();
+    setPayStep('method');
+    if (els.preview.hidden && els.result.hidden) document.body.style.overflow = '';
+  }
+
+  async function probeQr(url) {
+    if (!url) return 'missing';
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 8000);
+    try {
+      const response = await fetch(url, { cache: 'no-store', signal: controller.signal });
+      if (!response.ok) return 'missing';
+      const type = response.headers.get('content-type') || '';
+      return !type || type.startsWith('image/') ? 'ok' : 'missing';
+    } catch (error) {
+      return 'missing';
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  async function loadPayQr(method) {
+    const token = (state.payQrToken += 1);
+    const isAlipay = method === 'alipay';
+    const url = isAlipay ? state.payConfig.alipayQr : state.payConfig.wechatQr;
+    const label = isAlipay ? '支付宝' : '微信';
+
+    els.payInstruction.textContent = `请使用${label}扫码支付`;
+    els.payQr.hidden = true;
+    els.payQr.removeAttribute('src');
+    els.payQrStatus.hidden = false;
+    els.payQrStatus.classList.remove('is-warn');
+    els.payQrStatus.textContent = '正在加载收款码…';
+    els.payPaid.disabled = true;
+
+    if (state.payConfig.payee) {
+      els.payPayee.textContent = `收款人：${state.payConfig.payee}`;
+      els.payPayee.hidden = false;
+    } else {
+      els.payPayee.hidden = true;
+      els.payPayee.textContent = '';
+    }
+
+    if (state.payConfig.demo) {
+      els.payQrStatus.hidden = false;
+      els.payQrStatus.classList.add('is-warn');
+      els.payQrStatus.textContent = '演示模式：收款码待配置';
+      els.payPaid.disabled = false;
+      return;
+    }
+
+    const result = await probeQr(url);
+    if (token !== state.payQrToken || els.pay.hidden || state.payMethod !== method) return;
+
+    if (result === 'ok') {
+      els.payQr.src = url;
+      els.payQr.hidden = false;
+      els.payQrStatus.hidden = true;
+      els.payPaid.disabled = false;
+      return;
+    }
+
+    els.payQrStatus.hidden = false;
+    els.payQrStatus.classList.add('is-warn');
+    els.payQrStatus.textContent = '收款码未配置，请联系店主后再支付';
+    els.payPaid.disabled = true;
+  }
+
+  function selectPayMethod(method) {
+    if (state.payConfirming || !['wechat', 'alipay'].includes(method)) return;
+    state.payMethod = method;
+    state.payQrToken += 1;
+    resetPayButton();
+    setPayStep('confirm');
+    loadPayQr(method).catch(() => {
+      els.payQrStatus.hidden = false;
+      els.payQrStatus.classList.add('is-warn');
+      els.payQrStatus.textContent = '收款码未配置，请联系店主后再支付';
+      els.payPaid.disabled = true;
+    });
+  }
+
+  async function handlePaid() {
+    if (state.payConfirming || els.payPaid.disabled) return;
+    const config = state.pendingConfig;
+    const hash = state.pendingHash;
+    if (!config || !hash) return;
+
+    state.payConfirming = true;
+    els.payPaid.classList.add('is-confirming');
+    els.payPaid.disabled = true;
+    els.payPaidText.textContent = '正在确认支付…';
+
+    await delay(1100);
+    if (!state.payConfirming || els.pay.hidden) return;
+    els.payPaidText.textContent = '已确认，开始生成';
+
+    await delay(350);
+    if (!state.payConfirming || els.pay.hidden) return;
+
+    state.paidHash = hash;
+    closePay();
+    toast('已确认，开始生成');
+    await runGeneration(config);
+  }
+
   function setBusy(busy) {
     state.busy = busy;
     els.generateBtn.classList.toggle('is-busy', busy);
@@ -647,11 +874,11 @@
     if (els.preview.hidden) document.body.style.overflow = '';
   }
 
-  async function handleGenerate() {
+  async function runGeneration(config) {
     if (state.busy) return;
     setBusy(true);
     try {
-      const result = await buildGift();
+      const result = await buildGift(config);
       if (!result) return;
       downloadBlob(result.blob, `${headerSafe(result.config.fileName) || '圣诞树'}.html`);
       showResult(result.blob, result.config);
@@ -661,6 +888,18 @@
     } finally {
       setBusy(false);
     }
+  }
+
+  function handleGenerate() {
+    if (state.busy) return;
+    if (!validate()) return;
+    const config = buildConfig();
+    const hash = hashConfig(config);
+    if (state.paidHash && state.paidHash === hash) {
+      void runGeneration(config);
+      return;
+    }
+    openPay(config);
   }
 
   function closePreview() {
@@ -766,6 +1005,18 @@
     els.generateBtn.addEventListener('click', handleGenerate);
     els.previewBtn.addEventListener('click', handlePreview);
     els.resetBtn.addEventListener('click', resetAll);
+    els.payMethodButtons.forEach((button) => {
+      button.addEventListener('click', () => selectPayMethod(button.dataset.method));
+    });
+    els.payBack.addEventListener('click', () => {
+      if (state.payConfirming) return;
+      state.payQrToken += 1;
+      state.payMethod = '';
+      resetPayButton();
+      setPayStep('method');
+    });
+    els.payPaid.addEventListener('click', handlePaid);
+    $$('[data-close-pay]').forEach((node) => node.addEventListener('click', closePay));
     els.downloadAgain.addEventListener('click', () => {
       if (!state.resultBlob) return;
       downloadBlob(state.resultBlob, state.resultName);
@@ -784,7 +1035,8 @@
 
     document.addEventListener('keydown', (event) => {
       if (event.key !== 'Escape') return;
-      if (!els.preview.hidden) closePreview();
+      if (!els.pay.hidden) closePay();
+      else if (!els.preview.hidden) closePreview();
       else if (!els.result.hidden) closeResult();
     });
 
@@ -795,6 +1047,8 @@
   }
 
   function init() {
+    applyPayConfig(DEFAULT_PAY_CONFIG);
+    void loadPayConfig();
     const restored = restoreDraft();
     renderPhotos();
     updateAllCounters();

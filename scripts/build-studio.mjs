@@ -126,7 +126,14 @@ const entries = listResult.stdout
   .map((line) => line.trim())
   .filter(Boolean);
 
-const required = ['index.html', 'landing.css', 'builder/index.html', 'builder/template.html', '.nojekyll'];
+const required = [
+  'index.html',
+  'landing.css',
+  'builder/index.html',
+  'builder/template.html',
+  'builder/pay.config.json',
+  '.nojekyll',
+];
 for (const name of required) {
   if (!entries.includes(name)) {
     throw new Error(`压缩包缺少 ${name}`);

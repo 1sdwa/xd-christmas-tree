@@ -7,7 +7,7 @@
   <title>圣诞树生成器 · 把祝福做成一份礼物</title>
   <meta name="description" content="填写文案、选择主题、放上照片，一键生成可以旋转互动的 3D 圣诞树。" />
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%23050b14'/%3E%3Ctext x='32' y='45' font-size='36' text-anchor='middle' fill='%23f3c96b'%3E%E2%9C%A6%3C/text%3E%3C/svg%3E" />
-  <link rel="stylesheet" href="./builder.css?v=20261211" />
+  <link rel="stylesheet" href="./builder.css?v=20261212" />
 </head>
 <body data-theme="0">
   <div class="aurora" aria-hidden="true">
@@ -161,9 +161,80 @@
     <div class="actionbar-inner">
       <button class="btn btn-ghost" id="btn-preview" type="button">预览效果</button>
       <button class="btn btn-primary" id="btn-generate" type="button">
-        <span class="btn-label">生成圣诞树</span>
+        <span class="btn-label" id="btn-generate-label">生成圣诞树</span>
         <span class="btn-loading" aria-hidden="true"><i></i> 正在生成</span>
       </button>
+    </div>
+  </div>
+
+  <div class="sheet pay" id="pay" hidden>
+    <div class="sheet-backdrop" data-close-pay></div>
+    <div class="sheet-panel pay-panel" role="dialog" aria-modal="true" aria-labelledby="pay-title">
+      <button class="pay-close" type="button" data-close-pay aria-label="关闭支付">×</button>
+
+      <section class="pay-step" id="pay-step-method">
+        <p class="pay-eyebrow">A LITTLE GIFT</p>
+        <h2 id="pay-title">选择支付方式</h2>
+        <p class="pay-amount"><small>应付</small><b data-price>—</b></p>
+
+        <div class="pay-methods">
+          <button class="pay-method pay-method-wechat" type="button" data-method="wechat">
+            <span class="pay-method-icon" aria-hidden="true">
+              <svg viewBox="0 0 32 32" focusable="false">
+                <path d="M13 7.5c-4.7 0-8.5 3-8.5 6.7 0 2.1 1.2 4 3.1 5.2l-.8 2.6 3-1.5c1 .3 2.1.4 3.2.4h.6a6.6 6.6 0 0 1-.2-1.6c0-3.7 3.4-6.7 7.7-6.7h.6C20.9 9.2 17.4 7.5 13 7.5Z" />
+                <path d="M28.5 19.2c0-3-2.8-5.4-6.3-5.4s-6.3 2.4-6.3 5.4 2.8 5.4 6.3 5.4c.8 0 1.6-.1 2.3-.4l2.4 1.2-.6-2.1c1.4-1 2.2-2.5 2.2-4.1Z" />
+                <circle cx="10.5" cy="13.2" r="1" class="pay-icon-dot" />
+                <circle cx="15.4" cy="13.2" r="1" class="pay-icon-dot" />
+                <circle cx="20.1" cy="18.9" r=".9" class="pay-icon-dot" />
+                <circle cx="24.2" cy="18.9" r=".9" class="pay-icon-dot" />
+              </svg>
+            </span>
+            <span class="pay-method-text">
+              <b>微信支付</b>
+              <small>打开微信扫一扫</small>
+            </span>
+            <i aria-hidden="true">›</i>
+          </button>
+
+          <button class="pay-method pay-method-alipay" type="button" data-method="alipay">
+            <span class="pay-method-icon" aria-hidden="true">
+              <svg viewBox="0 0 32 32" focusable="false">
+                <path d="M8 8.2h16v2.6H8zM8 13.1h16v2.6H8zM8 18h9.2v2.6H8z" />
+                <path d="M23.4 16.2c-4.9 2.3-9.7 4.1-14.8 5.4l-.7 2.5c5.9-.9 11.6-2.6 17.1-5.3l-1.6-2.6Z" />
+                <path d="M15.6 11.9c2.9 4.4 6.6 7.6 11.1 9.7l1.1-2.4c-4-1.8-7.3-4.6-9.8-8.4l-2.4 1.1Z" />
+              </svg>
+            </span>
+            <span class="pay-method-text">
+              <b>支付宝</b>
+              <small>打开支付宝扫一扫</small>
+            </span>
+            <i aria-hidden="true">›</i>
+          </button>
+        </div>
+
+        <p class="pay-note" id="pay-note">虚拟内容，生成后不支持退款；支付遇到问题请联系店主</p>
+        <p class="pay-safe">付款后回到本页，点“我已完成支付”即可生成</p>
+      </section>
+
+      <section class="pay-step" id="pay-step-confirm" hidden>
+        <button class="pay-back" id="btn-pay-back" type="button">‹ 返回选择其他方式</button>
+        <h2>确认支付</h2>
+        <p class="pay-amount"><small>固定金额</small><b data-price>—</b></p>
+
+        <div class="pay-qr-frame" id="pay-qr-frame">
+          <img id="pay-qr" alt="收款二维码" />
+          <div class="pay-qr-status" id="pay-qr-status">正在加载收款码…</div>
+        </div>
+        <p class="pay-instruction" id="pay-instruction">请使用微信扫码支付</p>
+        <p class="pay-payee" id="pay-payee" hidden></p>
+        <p class="pay-note" id="pay-note-confirm">虚拟内容，生成后不支持退款；支付遇到问题请联系店主</p>
+
+        <button class="btn btn-primary btn-block pay-confirm-btn" id="btn-paid" type="button" disabled>
+          <span class="pay-paid-label">我已完成支付</span>
+          <span class="pay-paid-loading" aria-hidden="true"><i></i><span id="pay-paid-text">正在确认支付…</span></span>
+        </button>
+        <p class="pay-disclaimer">本页不会自动验证到账，点击后即开始生成。</p>
+      </section>
     </div>
   </div>
 
@@ -203,6 +274,6 @@
   </div>
 
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
-  <script src="./builder.js?v=20261211"></script>
+  <script src="./builder.js?v=20261212"></script>
 </body>
 </html>

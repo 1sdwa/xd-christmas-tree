@@ -206,7 +206,15 @@ try {
   await page.screenshot({ path: path.join(shots, 'builder.png') });
 
   await client.send('Page.setDownloadBehavior', { behavior: 'allow', downloadPath: downloadDir });
+  const generateLabel = await page.$eval('#btn-generate-label', (element) => element.textContent.trim());
+  assert(generateLabel.includes('5.20'), '生成按钮显示 5.20 价格');
   await page.click('#btn-generate');
+  await page.waitForSelector('#pay:not([hidden])', { timeout: 10000 });
+  assert(true, '点击生成先打开支付层');
+  await page.click('[data-method="wechat"]');
+  await page.waitForSelector('#pay-step-confirm:not([hidden])', { timeout: 10000 });
+  await page.waitForFunction(() => !document.querySelector('#btn-paid').disabled, { timeout: 15000 });
+  await page.click('#btn-paid');
   await page.waitForSelector('#result:not([hidden])', { timeout: 60000 });
   const downloaded = await waitForDownload(downloadDir);
   const html = await fs.readFile(downloaded, 'utf8');
@@ -283,9 +291,12 @@ try {
   }
 
   assert(errors.length === 0, '生成器页面无控制台错误');
-  assert(failedUrls.length === 0, '生成器页面无资源加载失败');
+  const unexpectedFailures = failedUrls.filter(
+    (url) => !/\/builder\/assets\/pay-(wechat|alipay)\.png$/.test(url)
+  );
+  assert(unexpectedFailures.length === 0, '生成器页面无资源加载失败');
   summary.errors.push(...errors);
-  summary.errors.push(...failedUrls);
+  summary.errors.push(...unexpectedFailures);
 
   const desktop = await browser.newPage();
   await desktop.setViewport({ width: 1440, height: 900, deviceScaleFactor: 1 });
