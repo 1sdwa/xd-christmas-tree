@@ -35,6 +35,12 @@
     preview: $('#preview'),
     previewFrame: $('#preview-frame'),
     closePreview: $('#btn-close-preview'),
+    openPreview: $('#btn-open-preview'),
+    previewStatus: $('#preview-status'),
+    previewStatusTitle: $('#preview-status-title'),
+    previewStatusText: $('#preview-status-text'),
+    previewRetry: $('#preview-retry'),
+    previewStatusOpen: $('#preview-status-open'),
     toast: $('#toast'),
   };
 
@@ -48,6 +54,11 @@
     template: null,
     templatePromise: null,
     previewUrl: '',
+    previewHtml: '',
+    previewMode: '',
+    previewTimer: 0,
+    previewResizeTimer: 0,
+    previewLoadHandler: null,
     resultBlob: null,
     resultName: '',
   };
@@ -455,6 +466,163 @@
     setTimeout(() => URL.revokeObjectURL(url), 60000);
   }
 
+  const nextFrame = () => new Promise((resolve) => requestAnimationFrame(() => resolve()));
+
+  async function waitFrames(count) {
+    for (let index = 0; index < count; index += 1) await nextFrame();
+  }
+
+  function inspectPreview() {
+    const frame = els.previewFrame;
+    let doc;
+    try {
+      doc = frame.contentDocument;
+    } catch (error) {
+      return { ok: false, ready: false, width: 0, height: 0, blocked: true };
+    }
+    if (!doc) return { ok: false, ready: false, width: 0, height: 0 };
+    const canvas = doc.querySelector('#scene') || doc.querySelector('canvas');
+    const ready = Boolean(doc.body && doc.body.classList.contains('ready'));
+    const intro = doc.querySelector('#intro');
+    const introVisible = Boolean(intro && !intro.classList.contains('opening'));
+    const width = canvas ? canvas.width : 0;
+    const height = canvas ? canvas.height : 0;
+    return {
+      ok: width > 100 && height > 100 && (ready || introVisible),
+      ready,
+      introVisible,
+      width,
+      height,
+      canvas: Boolean(canvas),
+    };
+  }
+
+  function setPreviewStatus(kind, title, text, { retry = false } = {}) {
+    if (kind === 'hidden') {
+      els.previewStatus.hidden = true;
+      return;
+    }
+    els.previewStatus.hidden = false;
+    els.previewStatus.dataset.kind = kind;
+    els.previewStatusTitle.textContent = title || '';
+    els.previewStatusText.textContent = text || '';
+    els.previewRetry.hidden = !retry;
+    els.previewStatusOpen.hidden = !(kind === 'error' && state.previewUrl);
+  }
+
+  function openPreviewInNewTab() {
+    if (!state.previewUrl) {
+      toast('预览还在准备，请稍等');
+      return;
+    }
+    window.open(state.previewUrl, '_blank');
+  }
+
+  function clearPreviewTimers() {
+    clearTimeout(state.previewTimer);
+    clearTimeout(state.previewResizeTimer);
+    state.previewTimer = 0;
+    state.previewResizeTimer = 0;
+  }
+
+  function onPreviewFrameLoad() {
+    if (els.preview.hidden) return;
+    clearTimeout(state.previewResizeTimer);
+    state.previewResizeTimer = setTimeout(() => {
+      try {
+        const win = els.previewFrame.contentWindow;
+        if (!win) return;
+        win.dispatchEvent(new win.Event('resize'));
+      } catch (error) {
+        /* 跨域或内核限制时忽略，交给画布健康检查兜底 */
+      }
+    }, 220);
+  }
+
+  function showPreviewFailure() {
+    clearPreviewTimers();
+    setPreviewStatus(
+      'error',
+      '预览没有正常显示',
+      '这台手机的浏览器限制了内嵌预览。可以点「新窗口打开」查看完整效果，或直接生成后发送给 TA。',
+      { retry: true }
+    );
+  }
+
+  function watchPreview(mode) {
+    clearTimeout(state.previewTimer);
+    const started = Date.now();
+    const tick = () => {
+      const info = inspectPreview();
+      if (info.ok) {
+        setPreviewStatus('hidden');
+        return;
+      }
+      const elapsed = Date.now() - started;
+      const deadline = info.ready ? 3800 : 6200;
+      if (elapsed > deadline) {
+        if (mode === 'srcdoc' && state.previewUrl) {
+          state.previewMode = 'blob';
+          setPreviewStatus('loading', '正在换一种方式加载…', '');
+          els.previewFrame.removeAttribute('srcdoc');
+          els.previewFrame.src = state.previewUrl;
+          watchPreview('blob');
+          return;
+        }
+        showPreviewFailure();
+        return;
+      }
+      state.previewTimer = setTimeout(tick, 320);
+    };
+    state.previewTimer = setTimeout(tick, 260);
+  }
+
+  function startPreviewFromScratch() {
+    clearPreviewTimers();
+    state.previewMode = 'srcdoc';
+    els.previewFrame.removeAttribute('src');
+    els.previewFrame.srcdoc = state.previewHtml;
+    setPreviewStatus('loading', '正在准备预览…', '第一次加载会稍慢一点');
+    watchPreview('srcdoc');
+  }
+
+  async function handlePreview() {
+    if (state.busy) return;
+    setBusy(true);
+    try {
+      const result = await buildGift();
+      if (!result) return;
+
+      clearPreviewTimers();
+      els.previewFrame.removeAttribute('srcdoc');
+      els.previewFrame.removeAttribute('src');
+      if (state.previewUrl) URL.revokeObjectURL(state.previewUrl);
+
+      state.previewHtml = result.html;
+      state.previewUrl = URL.createObjectURL(result.blob);
+      els.openPreview.disabled = false;
+
+      els.preview.hidden = false;
+      document.body.style.overflow = 'hidden';
+      setPreviewStatus('loading', '正在准备预览…', '第一次加载会稍慢一点');
+
+      await waitFrames(2);
+      for (
+        let index = 0;
+        index < 12 && (els.previewFrame.clientWidth < 2 || els.previewFrame.clientHeight < 2);
+        index += 1
+      ) {
+        await nextFrame();
+      }
+      void els.previewFrame.offsetHeight;
+      startPreviewFromScratch();
+    } catch (error) {
+      toast(error.message || '预览失败，请稍后再试');
+    } finally {
+      setBusy(false);
+    }
+  }
+
   function setBusy(busy) {
     state.busy = busy;
     els.generateBtn.classList.toggle('is-busy', busy);
@@ -496,31 +664,19 @@
   }
 
   function closePreview() {
+    clearPreviewTimers();
     els.preview.hidden = true;
+    els.previewFrame.removeAttribute('srcdoc');
     els.previewFrame.src = 'about:blank';
     if (state.previewUrl) {
       URL.revokeObjectURL(state.previewUrl);
       state.previewUrl = '';
     }
+    state.previewHtml = '';
+    state.previewMode = '';
+    els.openPreview.disabled = true;
+    setPreviewStatus('hidden');
     if (els.result.hidden) document.body.style.overflow = '';
-  }
-
-  async function handlePreview() {
-    if (state.busy) return;
-    setBusy(true);
-    try {
-      const result = await buildGift();
-      if (!result) return;
-      if (state.previewUrl) URL.revokeObjectURL(state.previewUrl);
-      state.previewUrl = URL.createObjectURL(result.blob);
-      els.previewFrame.src = state.previewUrl;
-      els.preview.hidden = false;
-      document.body.style.overflow = 'hidden';
-    } catch (error) {
-      toast(error.message || '预览失败，请稍后再试');
-    } finally {
-      setBusy(false);
-    }
   }
 
   function resetAll() {
@@ -617,6 +773,14 @@
 
     $$('[data-close-result]').forEach((node) => node.addEventListener('click', closeResult));
     els.closePreview.addEventListener('click', closePreview);
+    els.openPreview.addEventListener('click', openPreviewInNewTab);
+    els.previewStatusOpen.addEventListener('click', openPreviewInNewTab);
+    els.previewRetry.addEventListener('click', () => {
+      if (!state.previewHtml) return;
+      startPreviewFromScratch();
+    });
+    state.previewLoadHandler = onPreviewFrameLoad;
+    els.previewFrame.addEventListener('load', state.previewLoadHandler);
 
     document.addEventListener('keydown', (event) => {
       if (event.key !== 'Escape') return;
@@ -625,6 +789,7 @@
     });
 
     window.addEventListener('pagehide', () => {
+      clearPreviewTimers();
       if (state.previewUrl) URL.revokeObjectURL(state.previewUrl);
     });
   }

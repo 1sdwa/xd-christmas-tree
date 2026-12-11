@@ -968,16 +968,32 @@ textarea:focus {
 }
 
 .preview-bar {
+  position: relative;
+  z-index: 2;
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
+  flex: 0 0 auto;
   padding: calc(env(safe-area-inset-top, 0px) + 11px) 16px 11px;
   border-bottom: 1px solid rgba(255, 255, 255, 0.08);
   background: #070f18;
   color: rgba(255, 244, 221, 0.72);
   font-size: 10.5px;
   letter-spacing: 0.05em;
+}
+
+.preview-hint {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.preview-actions {
+  display: flex;
+  flex: 0 0 auto;
+  gap: 7px;
 }
 
 .preview-bar button {
@@ -989,11 +1005,105 @@ textarea:focus {
   font-size: 11px;
 }
 
+.preview-bar button:disabled {
+  opacity: 0.34;
+  pointer-events: none;
+}
+
 .preview iframe {
   flex: 1;
   width: 100%;
+  min-height: 0;
   border: 0;
   background: #03070d;
+}
+
+.preview-status {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  display: grid;
+  place-items: center;
+  padding: calc(env(safe-area-inset-top, 0px) + 70px) 24px 24px;
+  background: radial-gradient(80% 60% at 50% 38%, rgba(12, 22, 34, 0.9), rgba(3, 7, 13, 0.96));
+  text-align: center;
+}
+
+.preview-status[hidden] {
+  display: none;
+}
+
+.preview-status-card {
+  max-width: 320px;
+}
+
+.preview-status-card h3 {
+  margin: 16px 0 8px;
+  font-family: var(--serif);
+  font-size: 18px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+}
+
+.preview-status-card p {
+  margin: 0;
+  color: var(--muted);
+  font-size: 11px;
+  line-height: 1.8;
+}
+
+.preview-spinner {
+  display: block;
+  width: 34px;
+  height: 34px;
+  margin: 0 auto;
+  border: 2px solid rgba(243, 201, 107, 0.18);
+  border-top-color: var(--gold);
+  border-radius: 50%;
+  animation: spin 0.9s linear infinite;
+}
+
+.preview-status[data-kind="error"] .preview-spinner {
+  display: none;
+}
+
+.preview-status[data-kind="error"] .preview-status-card::before {
+  content: "✦";
+  display: grid;
+  place-items: center;
+  width: 54px;
+  height: 54px;
+  margin: 0 auto;
+  border: 1px solid rgba(255, 222, 168, 0.34);
+  border-radius: 50%;
+  background: rgba(243, 201, 107, 0.08);
+  color: var(--gold-soft);
+  font-size: 20px;
+}
+
+.preview-status[data-kind="error"] .preview-status-card h3 {
+  margin-top: 14px;
+  color: var(--gold-soft);
+}
+
+.preview-status-actions {
+  display: flex;
+  justify-content: center;
+  gap: 8px;
+  margin-top: 16px;
+}
+
+.preview-status-actions button {
+  padding: 9px 16px;
+  border: 1px solid rgba(255, 222, 168, 0.3);
+  border-radius: 999px;
+  background: rgba(243, 201, 107, 0.1);
+  color: var(--gold-soft);
+  font-size: 11.5px;
+}
+
+.preview-status-actions button[hidden] {
+  display: none;
 }
 
 .toast {

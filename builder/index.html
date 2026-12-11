@@ -7,7 +7,7 @@
   <title>圣诞树生成器 · 把祝福做成一份礼物</title>
   <meta name="description" content="填写文案、选择主题、放上照片，一键生成可以旋转互动的 3D 圣诞树。" />
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%23050b14'/%3E%3Ctext x='32' y='45' font-size='36' text-anchor='middle' fill='%23f3c96b'%3E%E2%9C%A6%3C/text%3E%3C/svg%3E" />
-  <link rel="stylesheet" href="./builder.css" />
+  <link rel="stylesheet" href="./builder.css?v=20261211" />
 </head>
 <body data-theme="0">
   <div class="aurora" aria-hidden="true">
@@ -182,13 +182,27 @@
 
   <div class="preview" id="preview" hidden>
     <div class="preview-bar">
-      <span>预览 · 单指旋转 / 双指缩放</span>
-      <button id="btn-close-preview" type="button">关闭</button>
+      <span class="preview-hint">预览 · 单指旋转 / 双指缩放</span>
+      <div class="preview-actions">
+        <button id="btn-open-preview" type="button" disabled>新窗口打开</button>
+        <button id="btn-close-preview" type="button">关闭</button>
+      </div>
     </div>
     <iframe id="preview-frame" title="圣诞树预览"></iframe>
+    <div class="preview-status" id="preview-status" hidden data-kind="loading">
+      <div class="preview-status-card">
+        <i class="preview-spinner" aria-hidden="true"></i>
+        <h3 id="preview-status-title">正在准备预览…</h3>
+        <p id="preview-status-text"></p>
+        <div class="preview-status-actions">
+          <button id="preview-retry" type="button" hidden>重新加载</button>
+          <button id="preview-status-open" type="button" hidden>新窗口打开</button>
+        </div>
+      </div>
+    </div>
   </div>
 
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
-  <script src="./builder.js"></script>
+  <script src="./builder.js?v=20261211"></script>
 </body>
 </html>
