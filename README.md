@@ -8,6 +8,17 @@
 
 直接用手机打开即可，第一次进入会先播放拆礼物开场，之后会自动跳过。
 
+## 定制生成器
+
+同一个仓库还包含一套客户自助生成器：
+
+- `/builder/`：客户填写称呼、文案、主题和照片，本地压缩后一键导出专属单文件。
+- `/landing/`：对外介绍页与套餐说明。
+- `docs/`：运营手册、客户须知、发布方案。
+- `交付说明.md`：上线、接单、替换微信信息的完整步骤。
+
+客户照片只在浏览器本地处理，不上传服务器。
+
 ## 本地预览
 
 ```powershell
@@ -38,16 +49,14 @@ powershell -ExecutionPolicy Bypass -File scripts/deploy.ps1 -RepoUrl "https://gi
 
 ## 离线备份
 
-`offline.html` 是完整打包的单文件版本，约 800 KB。把它发给对方，
+`offline.html` 是完整打包的单文件版本，约 850 KB。把它发给对方，
 用手机浏览器打开也能看，不依赖网络和服务器。
 
 ## 可以改的地方
 
-- 主标题和副标题：`index.html` 里的 `.hero`。
-- 木牌上的称呼：`js/main.js` 里的 `makeTagTexture`。
-- 礼物盒里的祝福语：`js/main.js` 里的 `onGift`。
-- 贺卡上的话：`js/main.js` 里的 `makeCard`。
-- 三种配色：`js/main.js` 顶部的 `THEMES`。
+个人版的默认文案在 `js/main.js` 顶部的 `DEFAULT_CONFIG`，页面也可以通过
+`index.html` 里的 `<script id="gift-config" type="application/json">` 覆盖。
+客户版由 `builder/` 自动注入配置，不需要改代码。
 
 ## 小细节
 

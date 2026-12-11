@@ -1,0 +1,6 @@
+{
+  "_comment": "baseUrl 填发布站点的根地址，不要带结尾斜杠。例如 https://gifts.example.com 或 https://xxx.edgeone.app；留空时 publish-order 必须加 --base-url 或 --no-qr。",
+  "baseUrl": "",
+  "outputDir": "dist/site",
+  "indexPage": false
+}

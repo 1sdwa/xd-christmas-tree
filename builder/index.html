@@ -1,0 +1,194 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no" />
+  <meta name="theme-color" content="#050b14" />
+  <title>圣诞树生成器 · 把祝福做成一份礼物</title>
+  <meta name="description" content="填写文案、选择主题、放上照片，一键生成可以旋转互动的 3D 圣诞树。" />
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%23050b14'/%3E%3Ctext x='32' y='45' font-size='36' text-anchor='middle' fill='%23f3c96b'%3E%E2%9C%A6%3C/text%3E%3C/svg%3E" />
+  <link rel="stylesheet" href="./builder.css" />
+</head>
+<body data-theme="0">
+  <div class="aurora" aria-hidden="true">
+    <i class="aurora-a"></i>
+    <i class="aurora-b"></i>
+    <i class="aurora-c"></i>
+  </div>
+
+  <header class="topbar">
+    <div class="brand">
+      <span class="brand-mark" aria-hidden="true">✦</span>
+      <div class="brand-text">
+        <strong>圣诞树生成器</strong>
+        <small>写一段话，种一棵只属于 TA 的树</small>
+      </div>
+    </div>
+    <button class="ghost-btn" id="btn-reset" type="button">清空重填</button>
+  </header>
+
+  <main class="wrap">
+    <section class="hero">
+      <p class="eyebrow">MAKE A LITTLE GIFT</p>
+      <h1><span>把想说的话，</span><span>放进会发光的树里</span></h1>
+      <p class="lede">填好文案、选一个颜色、放上照片，生成一个可以旋转、可以互动的 3D 圣诞树页面。</p>
+      <ul class="hero-points">
+        <li><span aria-hidden="true">◆</span> 照片只在你的手机上处理</li>
+        <li><span aria-hidden="true">◆</span> 生成后是一个独立网页</li>
+        <li><span aria-hidden="true">◆</span> 手机打开即可互动</li>
+      </ul>
+    </section>
+
+    <form id="builder-form" novalidate>
+      <section class="card">
+        <div class="card-head">
+          <span class="step">01</span>
+          <div>
+            <h2>这是送给谁的？</h2>
+            <p>称呼会出现在标题、开场和贺卡上</p>
+          </div>
+        </div>
+
+        <label class="field" for="recipient">
+          <span class="field-label">称呼 <em>必填</em></span>
+          <span class="input-wrap">
+            <input id="recipient" name="recipient" type="text" maxlength="12" placeholder="例如：小邓姐姐" autocomplete="off" enterkeyhint="next" required />
+            <span class="counter" data-count-for="recipient">0 / 12</span>
+          </span>
+          <span class="field-tip">最多 12 个字，建议用对方习惯的称呼</span>
+        </label>
+
+        <label class="field" for="title">
+          <span class="field-label">主标题 <em>必填</em></span>
+          <span class="input-wrap">
+            <input id="title" name="title" type="text" maxlength="24" placeholder="献给小邓姐姐的圣诞树" autocomplete="off" enterkeyhint="next" required />
+            <span class="counter" data-count-for="title">0 / 24</span>
+          </span>
+        </label>
+
+        <label class="field" for="subtitle">
+          <span class="field-label">副标题 <em class="optional">选填</em></span>
+          <span class="input-wrap">
+            <input id="subtitle" name="subtitle" type="text" maxlength="40" placeholder="愿这棵树，替我把祝福慢慢说给你听" autocomplete="off" enterkeyhint="next" />
+            <span class="counter" data-count-for="subtitle">0 / 40</span>
+          </span>
+        </label>
+
+        <label class="field" for="message">
+          <span class="field-label">拆开礼物后的一句话 <em class="optional">选填</em></span>
+          <span class="input-wrap">
+            <textarea id="message" name="message" maxlength="60" rows="2" placeholder="圣诞快乐，小邓姐姐。" enterkeyhint="done"></textarea>
+            <span class="counter" data-count-for="message">0 / 60</span>
+          </span>
+        </label>
+
+        <label class="field" for="signature">
+          <span class="field-label">贺卡落款 <em class="optional">选填</em></span>
+          <span class="input-wrap">
+            <input id="signature" name="signature" type="text" maxlength="20" placeholder="To 小邓姐姐" autocomplete="off" enterkeyhint="done" />
+            <span class="counter" data-count-for="signature">0 / 20</span>
+          </span>
+        </label>
+      </section>
+
+      <section class="card">
+        <div class="card-head">
+          <span class="step">02</span>
+          <div>
+            <h2>选一个颜色</h2>
+            <p>进入页面后，TA 也可以随时切换</p>
+          </div>
+        </div>
+
+        <div class="themes" role="radiogroup" aria-label="主题颜色">
+          <button class="theme is-active" type="button" role="radio" aria-checked="true" data-theme="0">
+            <span class="swatch swatch-warm" aria-hidden="true"><i></i></span>
+            <b>暖金</b>
+            <small>经典圣诞</small>
+          </button>
+          <button class="theme" type="button" role="radio" aria-checked="false" data-theme="1">
+            <span class="swatch swatch-ice" aria-hidden="true"><i></i></span>
+            <b>冰蓝</b>
+            <small>安静清透</small>
+          </button>
+          <button class="theme" type="button" role="radio" aria-checked="false" data-theme="2">
+            <span class="swatch swatch-berry" aria-hidden="true"><i></i></span>
+            <b>莓果</b>
+            <small>温柔浪漫</small>
+          </button>
+        </div>
+      </section>
+
+      <section class="card">
+        <div class="card-head">
+          <span class="step">03</span>
+          <div>
+            <h2>放几张照片</h2>
+            <p>可选，最多 6 张，会挂在树周围</p>
+          </div>
+        </div>
+
+        <div class="photo-grid" id="photo-grid">
+          <button class="photo-add" id="photo-add" type="button">
+            <span aria-hidden="true">+</span>
+            <b>添加照片</b>
+            <small>最多 6 张</small>
+          </button>
+        </div>
+        <input id="photo-input" type="file" accept="image/*" multiple hidden />
+        <p class="hint-line" id="photo-hint">照片会在本机压缩后直接写进页面，不会上传到服务器。</p>
+      </section>
+
+      <section class="card card-compact">
+        <label class="switch-row" for="intro">
+          <input id="intro" type="checkbox" checked />
+          <span class="switch" aria-hidden="true"><i></i></span>
+          <span class="switch-text">
+            <b>首次打开播放拆礼物开场</b>
+            <small>同一个浏览器只会出现一次</small>
+          </span>
+        </label>
+      </section>
+    </form>
+
+    <p class="privacy-note">
+      所有内容只在这台设备上生成。生成后，把文件发回给店主，就能得到一个专属链接。
+    </p>
+    <div class="bottom-space" aria-hidden="true"></div>
+  </main>
+
+  <div class="actionbar">
+    <div class="actionbar-inner">
+      <button class="btn btn-ghost" id="btn-preview" type="button">预览效果</button>
+      <button class="btn btn-primary" id="btn-generate" type="button">
+        <span class="btn-label">生成圣诞树</span>
+        <span class="btn-loading" aria-hidden="true"><i></i> 正在生成</span>
+      </button>
+    </div>
+  </div>
+
+  <div class="sheet" id="result" hidden>
+    <div class="sheet-backdrop" data-close-result></div>
+    <div class="sheet-panel" role="dialog" aria-modal="true" aria-labelledby="result-title">
+      <div class="result-icon" aria-hidden="true">✦</div>
+      <h2 id="result-title">生成好了</h2>
+      <p class="result-sub">文件已开始下载。把它发回给店主，就能生成链接。</p>
+      <div class="result-meta" id="result-meta">—</div>
+      <button class="btn btn-primary btn-block" id="btn-download-again" type="button">重新下载</button>
+      <button class="btn btn-ghost btn-block" type="button" data-close-result>关闭</button>
+      <p class="result-tip" id="result-tip">如果没有自动下载，请点“重新下载”，或用系统浏览器打开本页。</p>
+    </div>
+  </div>
+
+  <div class="preview" id="preview" hidden>
+    <div class="preview-bar">
+      <span>预览 · 单指旋转 / 双指缩放</span>
+      <button id="btn-close-preview" type="button">关闭</button>
+    </div>
+    <iframe id="preview-frame" title="圣诞树预览"></iframe>
+  </div>
+
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+  <script src="./builder.js"></script>
+</body>
+</html>

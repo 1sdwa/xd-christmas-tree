@@ -14,7 +14,71 @@ const css = (hex, alpha = 1) => {
 
 const MOBILE = window.matchMedia('(pointer: coarse)').matches || innerWidth < 760;
 const REDUCED = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-const STORE = { intro: 'xd-tree-first-open-v1', theme: 'xd-tree-theme-v1', sound: 'xd-tree-sound-v1' };
+
+const DEFAULT_CONFIG = Object.freeze({
+  recipient: '小邓姐姐',
+  title: '献给小邓姐姐的圣诞树',
+  subtitle: '愿这棵树，替我把祝福慢慢说给你听',
+  message: '圣诞快乐，小邓姐姐。',
+  signature: 'To 小邓姐姐',
+  fileName: '给小邓姐姐的圣诞树',
+  theme: 0,
+  intro: true,
+  photos: [],
+});
+
+function readGiftConfig() {
+  try {
+    const el = document.querySelector('#gift-config');
+    if (!el) return {};
+    const parsed = JSON.parse(el.textContent || '{}');
+    return parsed && typeof parsed === 'object' ? parsed : {};
+  } catch {
+    return {};
+  }
+}
+
+function cleanText(value, max) {
+  return typeof value === 'string' ? value.trim().slice(0, max) : '';
+}
+
+function configHash(input) {
+  let hash = 2166136261;
+  for (let i = 0; i < input.length; i += 1) {
+    hash ^= input.charCodeAt(i);
+    hash = Math.imul(hash, 16777619);
+  }
+  return (hash >>> 0).toString(36);
+}
+
+const RAW_CONFIG = readGiftConfig();
+const CONFIGURED = Object.keys(RAW_CONFIG).length > 0;
+const CONFIG = { ...DEFAULT_CONFIG, ...RAW_CONFIG };
+
+CONFIG.recipient = cleanText(CONFIG.recipient, 16) || DEFAULT_CONFIG.recipient;
+CONFIG.title = cleanText(CONFIG.title, 40) || `献给${CONFIG.recipient}的圣诞树`;
+CONFIG.subtitle = cleanText(CONFIG.subtitle, 60);
+CONFIG.message = cleanText(CONFIG.message, 80);
+CONFIG.signature = cleanText(CONFIG.signature, 24);
+CONFIG.fileName =
+  cleanText(CONFIG.fileName, 40).replace(/[\\/:*?"<>|]/g, '') || `送给${CONFIG.recipient}的圣诞树`;
+CONFIG.intro = RAW_CONFIG.intro !== false;
+CONFIG.photos = Array.isArray(RAW_CONFIG.photos)
+  ? RAW_CONFIG.photos
+      .filter((item) => item && typeof item.src === 'string' && /^data:image\//i.test(item.src))
+      .slice(0, 6)
+      .map((item) => ({
+        src: item.src,
+        caption: cleanText(item.caption, 40),
+      }))
+  : [];
+
+const STORE_SUFFIX = CONFIGURED ? `:${configHash(`${CONFIG.recipient}|${CONFIG.title}`)}` : '';
+const STORE = {
+  intro: `xd-tree-first-open-v1${STORE_SUFFIX}`,
+  theme: `xd-tree-theme-v1${STORE_SUFFIX}`,
+  sound: 'xd-tree-sound-v1',
+};
 
 const THEMES = [
   {
@@ -58,17 +122,37 @@ const THEMES = [
   },
 ];
 
-function readThemeIndex() {
+function normalizeTheme(index) {
+  return ((index % THEMES.length) + THEMES.length) % THEMES.length;
+}
+
+function readThemeIndex(fallback = null) {
   try {
-    const n = Number.parseInt(localStorage.getItem(STORE.theme) ?? '0', 10);
-    return Number.isFinite(n) ? ((n % THEMES.length) + THEMES.length) % THEMES.length : 0;
+    const raw = localStorage.getItem(STORE.theme);
+    if (raw == null) return fallback;
+    const n = Number.parseInt(raw, 10);
+    return Number.isFinite(n) ? normalizeTheme(n) : fallback;
   } catch {
-    return 0;
+    return fallback;
   }
 }
 
-let themeIndex = readThemeIndex();
+const storedTheme = readThemeIndex();
+const configuredTheme = Number(RAW_CONFIG.theme);
+let themeIndex =
+  storedTheme ?? (Number.isFinite(configuredTheme) ? normalizeTheme(configuredTheme) : 0);
 let theme = THEMES[themeIndex];
+
+document.title = CONFIG.title;
+const heroTitleEl = document.querySelector('.hero h1');
+const heroSubEl = document.querySelector('.hero-sub');
+if (heroTitleEl) heroTitleEl.textContent = CONFIG.title;
+if (heroSubEl) {
+  heroSubEl.textContent = CONFIG.subtitle;
+  heroSubEl.hidden = !CONFIG.subtitle;
+}
+const descriptionEl = document.querySelector('meta[name="description"]');
+if (descriptionEl && CONFIG.subtitle) descriptionEl.setAttribute('content', CONFIG.subtitle);
 
 /* ---------------------------------- 基础 ---------------------------------- */
 
@@ -1657,8 +1741,14 @@ function makeTagTexture() {
 
   ctx.textAlign = 'center';
   ctx.fillStyle = '#f3d69a';
-  ctx.font = '600 58px "Songti SC", "STSong", "Noto Serif SC", serif';
-  ctx.fillText('To 小邓姐姐', 320, 168);
+  const signature = CONFIG.signature || `To ${CONFIG.recipient}`;
+  let signatureSize = 58;
+  ctx.font = `600 ${signatureSize}px "Songti SC", "STSong", "Noto Serif SC", serif`;
+  while (signatureSize > 30 && ctx.measureText(signature).width > 540) {
+    signatureSize -= 2;
+    ctx.font = `600 ${signatureSize}px "Songti SC", "STSong", "Noto Serif SC", serif`;
+  }
+  ctx.fillText(signature, 320, 168);
 
   ctx.fillStyle = 'rgba(243, 214, 154, 0.55)';
   ctx.font = '22px "PingFang SC", "Microsoft YaHei", sans-serif';
@@ -1696,6 +1786,194 @@ tag.rotation.x = -0.16;
 tag.rotation.y = -0.05;
 tag.castShadow = true;
 scene.add(tag);
+
+/* ---------------------------------- 照片墙 ---------------------------------- */
+
+const photoFrames = [];
+const photoMeshes = [];
+
+function drawPolaroid(canvas, item, image) {
+  const W = 560;
+  const H = 680;
+  const ctx = canvas.getContext('2d');
+  ctx.clearRect(0, 0, W, H);
+
+  const paper = ctx.createLinearGradient(0, 0, 0, H);
+  paper.addColorStop(0, '#fffaf0');
+  paper.addColorStop(1, '#e9dfcb');
+  ctx.fillStyle = paper;
+  roundRect(ctx, 0, 0, W, H, 10);
+  ctx.fill();
+
+  ctx.save();
+  roundRect(ctx, 26, 26, 508, 508, 4);
+  ctx.clip();
+  if (image && image.width && image.height) {
+    const scale = Math.max(508 / image.width, 508 / image.height);
+    const dw = image.width * scale;
+    const dh = image.height * scale;
+    ctx.drawImage(image, 26 + (508 - dw) / 2, 26 + (508 - dh) / 2, dw, dh);
+  } else {
+    const blank = ctx.createLinearGradient(26, 26, 534, 534);
+    blank.addColorStop(0, '#24303a');
+    blank.addColorStop(1, '#121a22');
+    ctx.fillStyle = blank;
+    ctx.fillRect(26, 26, 508, 508);
+    ctx.fillStyle = 'rgba(240, 225, 196, 0.4)';
+    ctx.font = '22px "PingFang SC", "Microsoft YaHei", sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText('P H O T O', 280, 288);
+  }
+  ctx.restore();
+
+  ctx.strokeStyle = 'rgba(96, 76, 48, 0.22)';
+  ctx.lineWidth = 1.5;
+  ctx.strokeRect(26.5, 26.5, 507, 507);
+
+  if (item.caption) {
+    ctx.textAlign = 'center';
+    ctx.fillStyle = '#4a3a28';
+    let size = 28;
+    ctx.font = `500 ${size}px "Songti SC", "STSong", "Noto Serif SC", serif`;
+    while (size > 18 && ctx.measureText(item.caption).width > 480) {
+      size -= 2;
+      ctx.font = `500 ${size}px "Songti SC", "STSong", "Noto Serif SC", serif`;
+    }
+    ctx.fillText(item.caption, 280, 596);
+  } else {
+    ctx.textAlign = 'center';
+    ctx.fillStyle = 'rgba(74, 58, 40, 0.55)';
+    ctx.font = '18px "PingFang SC", "Microsoft YaHei", sans-serif';
+    ctx.fillText('M E R R Y   C H R I S T M A S', 280, 594);
+  }
+
+  ctx.fillStyle = 'rgba(74, 58, 40, 0.34)';
+  ctx.font = '14px "PingFang SC", "Microsoft YaHei", sans-serif';
+  ctx.fillText('2 0 2 6', 280, 646);
+
+  ctx.beginPath();
+  ctx.arc(280, 13, 7, 0, Math.PI * 2);
+  ctx.fillStyle = '#b98d47';
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(90, 66, 30, 0.6)';
+  ctx.lineWidth = 2;
+  ctx.stroke();
+}
+
+function buildPhotoGallery() {
+  const items = CONFIG.photos;
+  if (!items.length) return;
+
+  const count = items.length;
+  const spread = count === 1 ? 0 : Math.min(2.55, 0.55 * (count - 1) + 1.1);
+  const radius = 2.86;
+  const width = clamp(((radius * spread) / Math.max(count, 1)) * 0.82, 0.78, 1.18);
+  const height = (width * 680) / 560;
+  const lineMaterial = new THREE.LineBasicMaterial({
+    color: 0xd8c39a,
+    transparent: true,
+    opacity: 0.55,
+  });
+  const backMaterial = new THREE.MeshStandardMaterial({
+    color: 0xcdbfa6,
+    roughness: 0.94,
+    metalness: 0,
+  });
+
+  for (let i = 0; i < count; i += 1) {
+    const item = items[i];
+    const angle =
+      (count === 1 ? 0 : -spread / 2 + (spread * i) / (count - 1)) - 0.12;
+    const anchorY = 1.62 + (i % 2 ? 0.14 : 0) + Math.sin(i * 2.1) * 0.06;
+    const x = Math.sin(angle) * radius;
+    const z = Math.cos(angle) * radius;
+
+    const group = new THREE.Group();
+    group.position.set(x, anchorY, z);
+    group.userData.photo = item;
+
+    const line = new THREE.Line(
+      new THREE.BufferGeometry().setFromPoints([
+        new THREE.Vector3(0, 0, 0),
+        new THREE.Vector3(0, -0.24, 0),
+      ]),
+      lineMaterial
+    );
+    group.add(line);
+
+    const canvas = document.createElement('canvas');
+    canvas.width = 560;
+    canvas.height = 680;
+    drawPolaroid(canvas, item, null);
+    const texture = new THREE.CanvasTexture(canvas);
+    texture.colorSpace = THREE.SRGBColorSpace;
+    texture.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
+
+    const material = new THREE.MeshStandardMaterial({
+      map: texture,
+      roughness: 0.86,
+      metalness: 0,
+      emissive: 0xffffff,
+      emissiveMap: texture,
+      emissiveIntensity: 0.18,
+    });
+    const mesh = new THREE.Mesh(new THREE.PlaneGeometry(width, height), material);
+    mesh.position.y = -0.24 - height / 2;
+    mesh.userData.photo = item;
+    group.add(mesh);
+
+    const back = new THREE.Mesh(new THREE.PlaneGeometry(width, height), backMaterial);
+    back.position.set(0, mesh.position.y, -0.008);
+    back.rotation.y = Math.PI;
+    group.add(back);
+
+    const image = new Image();
+    image.decoding = 'async';
+    image.onload = () => {
+      drawPolaroid(canvas, item, image);
+      texture.needsUpdate = true;
+    };
+    image.src = item.src;
+
+    treeGroup.add(group);
+    photoFrames.push({ group, mesh, phase: i * 1.37, item });
+    photoMeshes.push(mesh);
+  }
+}
+
+buildPhotoGallery();
+
+const photoViewEl = document.querySelector('#photo-view');
+const photoViewImg = document.querySelector('#photo-view-img');
+const photoViewCaption = document.querySelector('#photo-view-caption');
+
+function openPhoto(item) {
+  if (!photoViewEl || !photoViewImg || !item) return;
+  photoViewImg.src = item.src;
+  photoViewImg.alt = item.caption || '照片';
+  if (photoViewCaption) {
+    photoViewCaption.textContent = item.caption || '';
+    photoViewCaption.hidden = !item.caption;
+  }
+  photoViewEl.classList.add('open');
+  photoViewEl.setAttribute('aria-hidden', 'false');
+  audioEngine.chime(2, 0.1);
+}
+
+function closePhoto() {
+  if (!photoViewEl) return;
+  photoViewEl.classList.remove('open');
+  photoViewEl.setAttribute('aria-hidden', 'true');
+}
+
+if (photoViewEl) {
+  photoViewEl.addEventListener('click', (event) => {
+    if (event.target === photoViewEl || event.target.closest('#photo-close')) closePhoto();
+  });
+  document.addEventListener('keydown', (event) => {
+    if (event.key === 'Escape') closePhoto();
+  });
+}
 
 /* ---------------------------------- 雪与星空 ---------------------------------- */
 
@@ -1885,11 +2163,15 @@ function pickAt(clientX, clientY) {
   ndc.y = -((clientY - rect.top) / rect.height) * 2 + 1;
   raycaster.setFromCamera(ndc, camera);
 
-  const targets = [hiddenStar, ornaments, star, ...apples, ...giftRoots];
+  const targets = [hiddenStar, ornaments, star, ...apples, ...giftRoots, ...photoMeshes];
   const hits = raycaster.intersectObjects(targets, true);
   if (!hits.length) return;
 
   const hit = hits[0];
+  if (hit.object.userData.photo) {
+    openPhoto(hit.object.userData.photo);
+    return;
+  }
   if (hit.object === hiddenStar) {
     onHiddenStar();
     return;
@@ -1980,7 +2262,7 @@ function onStar() {
     }, i * 170);
   }
   audioEngine.chime(0, 0.4);
-  toast('圣诞快乐，小邓姐姐。', 3200);
+  toast(CONFIG.message || '圣诞快乐。', 3200);
 }
 
 let hiddenFound = false;
@@ -2314,6 +2596,7 @@ try {
 }
 if (forceIntro === '1') seenIntro = false;
 if (forceIntro === '0') seenIntro = true;
+if (!CONFIG.intro) seenIntro = true;
 
 function openGift() {
   if (introEl.classList.contains('opening')) return;
@@ -2327,6 +2610,7 @@ function openGift() {
   if (!audioEngine.muted) audioEngine.startMusic();
   audioEngine.giftOpen();
   beginReveal(false);
+  if (CONFIG.message) setTimeout(() => toast(CONFIG.message, 3200), 1700);
   setTimeout(() => introEl.remove(), 1600);
 }
 
@@ -2445,6 +2729,19 @@ function updateGifts(dt) {
   }
 }
 
+const photoWorld = new THREE.Vector3();
+function updatePhotos(time) {
+  for (const frame of photoFrames) {
+    frame.group.rotation.z = Math.sin(time * 0.8 + frame.phase) * 0.04;
+    frame.group.rotation.x = Math.sin(time * 0.63 + frame.phase * 1.4) * 0.025;
+    frame.group.getWorldPosition(photoWorld);
+    frame.group.rotation.y = Math.atan2(
+      camera.position.x - photoWorld.x,
+      camera.position.z - photoWorld.z
+    );
+  }
+}
+
 function updateReveal() {
   if (!revealed) {
     bloomPass.strength = 0.3;
@@ -2498,6 +2795,7 @@ function animate() {
   updateColors(dt);
   updateBursts(dt);
   updateGifts(dt);
+  updatePhotos(time);
 
   const breathe = 1 + Math.sin(time * 1.35) * 0.05;
   star.scale.setScalar(0.94 * breathe * (1 + starFlash * 0.55));
@@ -2647,8 +2945,13 @@ async function makeCard() {
   ctx.fillText('M E R R Y   C H R I S T M A S   ·   2 0 2 6', W / 2, 136);
 
   ctx.fillStyle = '#f7dfae';
-  ctx.font = '600 58px "Songti SC", "STSong", "Noto Serif SC", serif';
-  ctx.fillText('献给小邓姐姐的圣诞树', W / 2, 218);
+  let titleSize = 58;
+  ctx.font = `600 ${titleSize}px "Songti SC", "STSong", "Noto Serif SC", serif`;
+  while (titleSize > 34 && ctx.measureText(CONFIG.title).width > W - 180) {
+    titleSize -= 2;
+    ctx.font = `600 ${titleSize}px "Songti SC", "STSong", "Noto Serif SC", serif`;
+  }
+  ctx.fillText(CONFIG.title, W / 2, 218);
 
   ctx.strokeStyle = 'rgba(240, 205, 140, 0.34)';
   ctx.lineWidth = 1.4;
@@ -2694,7 +2997,13 @@ async function makeCard() {
   ctx.font = '34px "Songti SC", "STSong", "Noto Serif SC", serif';
   ctx.fillText('愿你被这个世界温柔以待', W / 2, bottomY);
   ctx.font = '32px "Songti SC", "STSong", "Noto Serif SC", serif';
-  ctx.fillText('平安喜乐，万事胜意', W / 2, bottomY + 56);
+  ctx.fillText('平安喜乐，万事胜意', W / 2, bottomY + 50);
+
+  if (CONFIG.signature) {
+    ctx.fillStyle = 'rgba(243, 221, 180, 0.66)';
+    ctx.font = '24px "Songti SC", "STSong", "Noto Serif SC", serif';
+    ctx.fillText(CONFIG.signature, W / 2, bottomY + 104);
+  }
 
   ctx.fillStyle = 'rgba(243, 221, 180, 0.5)';
   ctx.font = '19px "PingFang SC", "Microsoft YaHei", sans-serif';
@@ -2706,13 +3015,14 @@ async function makeCard() {
     return;
   }
 
-  const file = new File([blob], '给小邓姐姐的圣诞树.png', { type: 'image/png' });
+  const fileName = `${CONFIG.fileName}.png`;
+  const file = new File([blob], fileName, { type: 'image/png' });
   try {
     if (navigator.canShare?.({ files: [file] })) {
       await navigator.share({
         files: [file],
-        title: '献给小邓姐姐的圣诞树',
-        text: '圣诞快乐，平安喜乐。',
+        title: CONFIG.title,
+        text: CONFIG.message || '圣诞快乐，平安喜乐。',
       });
       toast('贺卡已分享', 2000);
       return;
@@ -2724,7 +3034,7 @@ async function makeCard() {
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url;
-  a.download = '给小邓姐姐的圣诞树.png';
+  a.download = fileName;
   document.body.appendChild(a);
   a.click();
   a.remove();
@@ -2760,13 +3070,21 @@ if (new URLSearchParams(location.search).has('debug')) {
     treeGroup,
     sprigData,
     view,
+    photoFrames,
+    photoMeshes,
+    config: CONFIG,
   };
 }
 
 resize();
 animate();
 
-if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1')) {
+if (
+  !window.__GIFT_STANDALONE__ &&
+  !location.pathname.includes('/g/') &&
+  'serviceWorker' in navigator &&
+  (location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1')
+) {
   window.addEventListener('load', () => {
     navigator.serviceWorker.register('./sw.js').catch(() => {});
   });

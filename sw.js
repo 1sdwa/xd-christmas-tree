@@ -1,4 +1,4 @@
-const CACHE = 'xd-tree-cache-3';
+const CACHE = 'xd-tree-cache-4';
 
 const ASSETS = [
   './',
@@ -47,6 +47,8 @@ self.addEventListener('fetch', (event) => {
   const { request } = event;
   if (request.method !== 'GET') return;
   if (new URL(request.url).origin !== self.location.origin) return;
+  const path = new URL(request.url).pathname;
+  if (path.includes('/g/') || path.includes('/builder/')) return;
 
   event.respondWith(
     caches.match(request).then((cached) => {

@@ -11,6 +11,8 @@
   },
   "devDependencies": {
     "esbuild": "^0.25.0",
+    "puppeteer-core": "^26.1.0",
+    "qrcode": "^1.5.4",
     "three": "^0.187.0"
   }
 }

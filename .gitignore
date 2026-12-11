@@ -1,5 +1,6 @@
 node_modules/
 dist/
+studio/
 shots/
 *.log
 Thumbs.db
