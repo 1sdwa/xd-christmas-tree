@@ -1,0 +1,1624 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="theme-color" content="#050a12" />
+  <title>3D 圣诞树网页｜单文件成品 · 生成器 · 商用授权</title>
+  <meta name="description" content="一棵能在手机上旋转互动的 3D 圣诞树网页。三档数字产品：¥39.9 单文件成品、¥129 源码与生成器商用版、¥299 含内容包与一年更新的创业版。自动发货。" />
+  <meta property="og:title" content="3D 圣诞树网页｜把祝福做成一棵会发光的树" />
+  <meta property="og:description" content="单文件成品 / 可视化生成器 / 商用授权。三档可选，¥39.9 起，数字商品自动发货。" />
+  <meta property="og:type" content="website" />
+  <meta property="og:image" content="./assets/sample-warm.jpg" />
+  <!-- 上架后：把本页按钮 href 中的占位链接替换为你的面包多商品链接（共 6 处）。 -->
+  <style>
+    :root {
+      --bg: #050a12;
+      --bg-soft: #0a131f;
+      --panel: rgba(14, 24, 37, 0.82);
+      --panel-solid: #0e1825;
+      --panel-2: rgba(19, 31, 47, 0.72);
+      --line: rgba(255, 255, 255, 0.08);
+      --line-gold: rgba(242, 209, 142, 0.34);
+      --gold: #f2d18e;
+      --gold-bright: #f8e4b8;
+      --gold-deep: #cda45c;
+      --text: #f0f4f8;
+      --muted: #a2b0bf;
+      --muted-2: #7f8fa1;
+      --green: #2d6b54;
+      --serif: "Songti SC", "STSong", "Noto Serif SC", "SimSun", Georgia, serif;
+      --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+      --radius: 24px;
+      --max: 1120px;
+    }
+
+    *,
+    *::before,
+    *::after {
+      box-sizing: border-box;
+    }
+
+    html {
+      scroll-behavior: smooth;
+      scroll-padding-top: 78px;
+      -webkit-text-size-adjust: 100%;
+    }
+
+    body {
+      margin: 0;
+      min-width: 0;
+      overflow-x: hidden;
+      background:
+        radial-gradient(1100px 620px at 78% -8%, rgba(53, 94, 139, 0.22), transparent 62%),
+        radial-gradient(860px 560px at 8% 18%, rgba(118, 75, 38, 0.16), transparent 60%),
+        radial-gradient(780px 620px at 50% 100%, rgba(29, 77, 63, 0.14), transparent 64%),
+        var(--bg);
+      color: var(--text);
+      font-family: var(--sans);
+      font-size: 16px;
+      line-height: 1.65;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    body::before {
+      content: "";
+      position: fixed;
+      inset: 0;
+      z-index: 0;
+      pointer-events: none;
+      opacity: 0.55;
+      background-image:
+        radial-gradient(circle at 12% 16%, rgba(255, 255, 255, 0.6) 0 1px, transparent 1.6px),
+        radial-gradient(circle at 28% 42%, rgba(248, 228, 184, 0.5) 0 1px, transparent 1.7px),
+        radial-gradient(circle at 64% 12%, rgba(255, 255, 255, 0.48) 0 1px, transparent 1.5px),
+        radial-gradient(circle at 82% 31%, rgba(248, 228, 184, 0.46) 0 1px, transparent 1.7px),
+        radial-gradient(circle at 44% 72%, rgba(255, 255, 255, 0.4) 0 1px, transparent 1.6px),
+        radial-gradient(circle at 91% 64%, rgba(255, 255, 255, 0.42) 0 1px, transparent 1.6px),
+        radial-gradient(circle at 7% 82%, rgba(248, 228, 184, 0.42) 0 1px, transparent 1.7px);
+      background-size: 100% 100%;
+    }
+
+    img {
+      display: block;
+      max-width: 100%;
+      height: auto;
+    }
+
+    a {
+      color: inherit;
+      text-decoration: none;
+    }
+
+    ul,
+    ol {
+      margin: 0;
+      padding: 0;
+    }
+
+    .skip {
+      position: fixed;
+      left: 12px;
+      top: -60px;
+      z-index: 100;
+      padding: 10px 14px;
+      border-radius: 10px;
+      background: var(--gold);
+      color: #171108;
+      font-weight: 700;
+      transition: top 0.2s ease;
+    }
+
+    .skip:focus {
+      top: 12px;
+    }
+
+    .wrap {
+      width: min(var(--max), calc(100% - 40px));
+      margin-inline: auto;
+    }
+
+    .site-header {
+      position: sticky;
+      top: 0;
+      z-index: 30;
+      background: rgba(5, 10, 18, 0.76);
+      border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+      backdrop-filter: blur(16px);
+      -webkit-backdrop-filter: blur(16px);
+    }
+
+    .nav {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      min-height: 64px;
+    }
+
+    .brand {
+      display: inline-flex;
+      align-items: center;
+      gap: 9px;
+      font-weight: 650;
+      letter-spacing: 0.04em;
+      white-space: nowrap;
+    }
+
+    .brand-mark {
+      display: grid;
+      place-items: center;
+      width: 28px;
+      height: 28px;
+      border-radius: 50%;
+      color: #1a1308;
+      background: linear-gradient(145deg, var(--gold-bright), var(--gold-deep));
+      box-shadow: 0 0 24px rgba(242, 209, 142, 0.35);
+      font-size: 14px;
+      line-height: 1;
+    }
+
+    .nav-links {
+      display: flex;
+      align-items: center;
+      gap: 24px;
+      color: var(--muted);
+      font-size: 14px;
+    }
+
+    .nav-links a {
+      transition: color 0.2s ease;
+    }
+
+    .nav-links a:hover,
+    .nav-links a:focus-visible {
+      color: var(--gold-bright);
+    }
+
+    .nav-cta {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      padding: 8px 16px;
+      border-radius: 999px;
+      border: 1px solid var(--line-gold);
+      color: var(--gold-bright);
+      background: rgba(242, 209, 142, 0.08);
+      font-size: 13px;
+      font-weight: 650;
+      white-space: nowrap;
+      transition: background 0.2s ease, border-color 0.2s ease;
+    }
+
+    .nav-cta:hover,
+    .nav-cta:focus-visible {
+      background: rgba(242, 209, 142, 0.16);
+      border-color: rgba(242, 209, 142, 0.6);
+    }
+
+    main {
+      position: relative;
+      z-index: 1;
+    }
+
+    .hero {
+      padding: clamp(34px, 5.6vw, 76px) 0 clamp(34px, 5vw, 62px);
+    }
+
+    .hero-grid {
+      display: grid;
+      grid-template-columns: minmax(0, 1.02fr) minmax(280px, 0.78fr);
+      gap: clamp(26px, 5vw, 64px);
+      align-items: center;
+    }
+
+    .eyebrow {
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      margin: 0 0 14px;
+      color: var(--gold);
+      font-size: 11px;
+      font-weight: 650;
+      letter-spacing: 0.17em;
+      text-transform: uppercase;
+    }
+
+    .eyebrow::before {
+      content: "";
+      width: 24px;
+      height: 1px;
+      background: linear-gradient(90deg, transparent, var(--gold));
+    }
+
+    h1,
+    h2,
+    h3 {
+      font-family: var(--serif);
+      font-weight: 700;
+      color: var(--text);
+    }
+
+    h1 {
+      margin: 0 0 18px;
+      font-size: clamp(34px, 6.2vw, 66px);
+      line-height: 1.16;
+      letter-spacing: -0.02em;
+    }
+
+    .gold {
+      color: var(--gold-bright);
+      text-shadow: 0 0 34px rgba(242, 209, 142, 0.2);
+    }
+
+    .lede {
+      max-width: 560px;
+      margin: 0;
+      color: var(--muted);
+      font-size: clamp(15px, 1.45vw, 17px);
+      line-height: 1.85;
+    }
+
+    .hero-actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 12px;
+      margin-top: 26px;
+    }
+
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      min-height: 46px;
+      padding: 11px 22px;
+      border: 1px solid transparent;
+      border-radius: 999px;
+      font-size: 14.5px;
+      font-weight: 700;
+      line-height: 1.2;
+      text-align: center;
+      cursor: pointer;
+      transition: transform 0.2s ease, box-shadow 0.2s ease, background 0.2s ease, border-color 0.2s ease;
+    }
+
+    .btn:hover {
+      transform: translateY(-1px);
+    }
+
+    .btn:focus-visible,
+    .nav-cta:focus-visible,
+    a:focus-visible,
+    summary:focus-visible {
+      outline: 2px solid var(--gold-bright);
+      outline-offset: 3px;
+    }
+
+    .btn-primary {
+      color: #1a1308;
+      background: linear-gradient(135deg, #f7e1b3, #e6bd74);
+      box-shadow: 0 12px 30px rgba(218, 171, 92, 0.22);
+    }
+
+    .btn-primary:hover {
+      box-shadow: 0 15px 36px rgba(218, 171, 92, 0.3);
+    }
+
+    .btn-ghost {
+      color: var(--text);
+      background: rgba(255, 255, 255, 0.035);
+      border-color: rgba(255, 255, 255, 0.14);
+    }
+
+    .btn-ghost:hover {
+      border-color: var(--line-gold);
+      background: rgba(242, 209, 142, 0.08);
+    }
+
+    .btn-outline {
+      color: var(--gold-bright);
+      background: rgba(242, 209, 142, 0.06);
+      border-color: var(--line-gold);
+    }
+
+    .btn-outline:hover {
+      background: rgba(242, 209, 142, 0.14);
+      border-color: rgba(242, 209, 142, 0.55);
+    }
+
+    .trust-list {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px 18px;
+      margin-top: 20px;
+      list-style: none;
+      color: #b8c3ce;
+      font-size: 13px;
+    }
+
+    .trust-list li {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+    }
+
+    .trust-list li::before {
+      content: "✓";
+      color: var(--gold);
+      font-size: 12px;
+      font-weight: 700;
+    }
+
+    .visual-stage {
+      position: relative;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      min-height: 280px;
+      padding: 6px 0;
+    }
+
+    .visual-glow {
+      position: absolute;
+      width: min(420px, 86%);
+      aspect-ratio: 1;
+      border-radius: 50%;
+      background: radial-gradient(circle, rgba(242, 209, 142, 0.22), rgba(80, 112, 145, 0.08) 44%, transparent 70%);
+      filter: blur(6px);
+      pointer-events: none;
+    }
+
+    .phone-frame {
+      position: relative;
+      z-index: 1;
+      width: min(276px, 64vw);
+      padding: 8px;
+      border-radius: 42px;
+      border: 1px solid rgba(248, 228, 184, 0.25);
+      background: linear-gradient(150deg, rgba(40, 49, 60, 0.95), rgba(7, 12, 20, 0.98));
+      box-shadow:
+        0 34px 80px rgba(0, 0, 0, 0.55),
+        0 0 0 1px rgba(255, 255, 255, 0.04) inset;
+    }
+
+    .phone-screen {
+      position: relative;
+      overflow: hidden;
+      aspect-ratio: 390 / 720;
+      border-radius: 34px;
+      background: #03070d;
+    }
+
+    .phone-screen img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      object-position: center 48%;
+    }
+
+    .phone-screen::after {
+      content: "";
+      position: absolute;
+      inset: 0;
+      border-radius: inherit;
+      box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.08);
+      pointer-events: none;
+    }
+
+    .phone-notch {
+      position: absolute;
+      top: 16px;
+      left: 50%;
+      z-index: 2;
+      width: 72px;
+      height: 16px;
+      border-radius: 999px;
+      background: rgba(2, 5, 9, 0.88);
+      transform: translateX(-50%);
+      pointer-events: none;
+    }
+
+    .float-pill {
+      position: absolute;
+      z-index: 3;
+      padding: 10px 13px;
+      border: 1px solid rgba(248, 228, 184, 0.2);
+      border-radius: 15px;
+      background: rgba(8, 15, 24, 0.84);
+      box-shadow: 0 14px 34px rgba(0, 0, 0, 0.35);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      line-height: 1.35;
+    }
+
+    .float-pill strong {
+      display: block;
+      color: var(--gold-bright);
+      font-size: 12.5px;
+      letter-spacing: 0.02em;
+    }
+
+    .float-pill span {
+      display: block;
+      margin-top: 2px;
+      color: var(--muted);
+      font-size: 11px;
+    }
+
+    .pill-a {
+      top: 13%;
+      left: max(0px, calc(50% - 226px));
+    }
+
+    .pill-b {
+      right: max(0px, calc(50% - 226px));
+      bottom: 12%;
+    }
+
+    .highlights {
+      position: relative;
+      z-index: 1;
+    }
+
+    .highlight-grid {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 1px;
+      overflow: hidden;
+      border: 1px solid var(--line);
+      border-radius: var(--radius);
+      background: var(--line);
+    }
+
+    .highlight {
+      display: flex;
+      align-items: flex-start;
+      gap: 12px;
+      padding: 20px 18px;
+      background: rgba(10, 18, 29, 0.9);
+    }
+
+    .highlight-icon {
+      display: grid;
+      place-items: center;
+      flex: 0 0 auto;
+      width: 34px;
+      height: 34px;
+      border-radius: 12px;
+      color: var(--gold);
+      background: rgba(242, 209, 142, 0.09);
+      border: 1px solid rgba(242, 209, 142, 0.16);
+    }
+
+    .highlight-icon svg {
+      width: 17px;
+      height: 17px;
+    }
+
+    .highlight strong {
+      display: block;
+      font-size: 14px;
+      color: var(--text);
+    }
+
+    .highlight span {
+      display: block;
+      margin-top: 2px;
+      color: var(--muted-2);
+      font-size: 12px;
+      line-height: 1.45;
+    }
+
+    .section {
+      position: relative;
+      z-index: 1;
+      padding: clamp(52px, 7.8vw, 92px) 0 0;
+    }
+
+    .section-head {
+      max-width: 700px;
+      margin-bottom: 30px;
+    }
+
+    .section-head.center {
+      margin-inline: auto;
+      text-align: center;
+    }
+
+    .section-head.center .eyebrow::before {
+      display: none;
+    }
+
+    h2 {
+      margin: 0 0 12px;
+      font-size: clamp(28px, 4vw, 43px);
+      line-height: 1.22;
+      letter-spacing: -0.015em;
+    }
+
+    .section-sub {
+      margin: 0;
+      color: var(--muted);
+      font-size: 15.5px;
+      line-height: 1.8;
+    }
+
+    .gallery {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: clamp(12px, 2vw, 22px);
+      align-items: start;
+    }
+
+    .shot-card {
+      margin: 0;
+      padding: 10px;
+      border: 1px solid var(--line);
+      border-radius: 22px;
+      background: linear-gradient(180deg, rgba(18, 29, 43, 0.78), rgba(9, 16, 26, 0.86));
+      box-shadow: 0 18px 48px rgba(0, 0, 0, 0.22);
+    }
+
+    .shot-media {
+      overflow: hidden;
+      aspect-ratio: 39 / 60;
+      border-radius: 15px;
+      background: #03080e;
+    }
+
+    .shot-media img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      object-position: center 54%;
+      transition: transform 0.55s ease;
+    }
+
+    .shot-card:hover .shot-media img {
+      transform: scale(1.025);
+    }
+
+    .shot-card figcaption {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 12px 6px 4px;
+    }
+
+    .shot-card strong {
+      font-family: var(--serif);
+      font-size: 18px;
+      color: var(--gold-bright);
+    }
+
+    .shot-card span {
+      color: var(--muted-2);
+      font-size: 12px;
+      text-align: right;
+    }
+
+    .plans {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 18px;
+      align-items: stretch;
+    }
+
+    .plan-card {
+      position: relative;
+      display: flex;
+      flex-direction: column;
+      padding: 26px 22px 24px;
+      border: 1px solid var(--line);
+      border-radius: var(--radius);
+      background:
+        linear-gradient(180deg, rgba(18, 29, 43, 0.9), rgba(9, 16, 26, 0.92));
+      box-shadow: 0 16px 42px rgba(0, 0, 0, 0.2);
+    }
+
+    .plan-card.featured {
+      border-color: rgba(242, 209, 142, 0.42);
+      background:
+        radial-gradient(440px 220px at 85% 0%, rgba(242, 209, 142, 0.14), transparent 68%),
+        linear-gradient(180deg, rgba(21, 32, 46, 0.96), rgba(9, 16, 26, 0.96));
+      box-shadow: 0 20px 54px rgba(0, 0, 0, 0.3);
+    }
+
+    .plan-badge {
+      align-self: flex-start;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      margin-bottom: 14px;
+      padding: 4px 10px;
+      border-radius: 999px;
+      border: 1px solid rgba(242, 209, 142, 0.22);
+      background: rgba(242, 209, 142, 0.07);
+      color: var(--gold);
+      font-size: 11.5px;
+      font-weight: 650;
+      letter-spacing: 0.03em;
+    }
+
+    .plan-card h3 {
+      margin: 0;
+      font-size: 23px;
+      line-height: 1.25;
+    }
+
+    .plan-for {
+      min-height: 46px;
+      margin: 7px 0 16px;
+      color: var(--muted);
+      font-size: 13px;
+      line-height: 1.7;
+    }
+
+    .plan-price {
+      display: flex;
+      align-items: baseline;
+      gap: 4px;
+      margin: 0 0 18px;
+      font-family: var(--serif);
+      font-size: 42px;
+      font-weight: 700;
+      line-height: 1;
+      color: var(--gold-bright);
+      letter-spacing: -0.02em;
+    }
+
+    .plan-price .currency {
+      font-size: 20px;
+      font-weight: 600;
+      color: var(--gold);
+    }
+
+    .plan-price small {
+      margin-left: 6px;
+      font-family: var(--sans);
+      font-size: 11px;
+      font-weight: 400;
+      color: var(--muted-2);
+      letter-spacing: 0;
+    }
+
+    .plan-list {
+      display: grid;
+      gap: 9px;
+      margin: 0 0 18px;
+      list-style: none;
+      color: #dbe3eb;
+      font-size: 13.5px;
+      line-height: 1.6;
+    }
+
+    .plan-list li {
+      position: relative;
+      padding-left: 19px;
+    }
+
+    .plan-list li::before {
+      content: "✓";
+      position: absolute;
+      left: 0;
+      top: 0;
+      color: var(--gold);
+      font-size: 12px;
+      font-weight: 700;
+    }
+
+    .plan-list li strong {
+      color: var(--text);
+      font-weight: 650;
+    }
+
+    .plan-exclude {
+      margin: auto 0 18px;
+      padding-top: 14px;
+      border-top: 1px solid rgba(255, 255, 255, 0.07);
+      color: var(--muted-2);
+      font-size: 12px;
+      line-height: 1.65;
+    }
+
+    .plan-card .btn {
+      width: 100%;
+    }
+
+    .pricing-note {
+      margin: 18px 0 0;
+      color: var(--muted-2);
+      font-size: 12.5px;
+      line-height: 1.75;
+      text-align: center;
+    }
+
+    .notice-panel {
+      padding: clamp(22px, 4vw, 38px);
+      border: 1px solid rgba(242, 209, 142, 0.2);
+      border-radius: 28px;
+      background:
+        radial-gradient(640px 260px at 12% 0%, rgba(242, 209, 142, 0.08), transparent 68%),
+        rgba(10, 18, 29, 0.82);
+    }
+
+    .notice-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 14px;
+      margin-top: 24px;
+    }
+
+    .notice-item {
+      padding: 18px;
+      border: 1px solid rgba(255, 255, 255, 0.07);
+      border-radius: 18px;
+      background: rgba(5, 11, 19, 0.48);
+    }
+
+    .notice-item strong {
+      display: block;
+      margin-bottom: 6px;
+      color: var(--gold-bright);
+      font-size: 14px;
+    }
+
+    .notice-item p {
+      margin: 0;
+      color: var(--muted);
+      font-size: 13px;
+      line-height: 1.75;
+    }
+
+    .license-box {
+      margin-top: 16px;
+      padding: 18px;
+      border: 1px solid rgba(255, 255, 255, 0.07);
+      border-radius: 18px;
+      background: rgba(5, 11, 19, 0.48);
+    }
+
+    .license-box h3 {
+      margin: 0 0 12px;
+      font-family: var(--sans);
+      font-size: 14px;
+      font-weight: 650;
+      color: var(--text);
+    }
+
+    .license-grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 10px;
+    }
+
+    .license-item {
+      padding: 12px;
+      border: 1px solid rgba(255, 255, 255, 0.05);
+      border-radius: 12px;
+      background: rgba(255, 255, 255, 0.025);
+    }
+
+    .license-item strong {
+      display: block;
+      margin-bottom: 4px;
+      color: var(--gold-bright);
+      font-size: 12.5px;
+    }
+
+    .license-item span {
+      display: block;
+      color: var(--muted);
+      font-size: 12px;
+      line-height: 1.65;
+    }
+
+    .license-note {
+      margin: 12px 0 0 !important;
+      color: var(--muted-2) !important;
+      font-size: 11.5px !important;
+      line-height: 1.65 !important;
+    }
+
+    .steps-grid {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 14px;
+    }
+
+    .step-card {
+      padding: 22px 19px;
+      border: 1px solid var(--line);
+      border-radius: 20px;
+      background: var(--panel);
+    }
+
+    .step-num {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 34px;
+      height: 34px;
+      margin-bottom: 14px;
+      border-radius: 50%;
+      border: 1px solid var(--line-gold);
+      background: rgba(242, 209, 142, 0.07);
+      color: var(--gold);
+      font-family: var(--serif);
+      font-size: 14px;
+      font-weight: 700;
+    }
+
+    .step-card h3 {
+      margin: 0 0 8px;
+      font-family: var(--sans);
+      font-size: 15.5px;
+      font-weight: 650;
+    }
+
+    .step-card p {
+      margin: 0;
+      color: var(--muted);
+      font-size: 13px;
+      line-height: 1.75;
+    }
+
+    .faq-wrap {
+      max-width: 860px;
+      margin-inline: auto;
+    }
+
+    .faq-list {
+      display: grid;
+      gap: 10px;
+    }
+
+    .faq-item {
+      border: 1px solid var(--line);
+      border-radius: 16px;
+      background: rgba(13, 23, 36, 0.72);
+    }
+
+    .faq-item summary {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      padding: 17px 19px;
+      list-style: none;
+      cursor: pointer;
+      color: var(--text);
+      font-size: 14.5px;
+      font-weight: 600;
+      line-height: 1.55;
+    }
+
+    .faq-item summary::-webkit-details-marker {
+      display: none;
+    }
+
+    .faq-icon {
+      flex: 0 0 auto;
+      display: grid;
+      place-items: center;
+      width: 24px;
+      height: 24px;
+      border-radius: 50%;
+      border: 1px solid var(--line-gold);
+      color: var(--gold);
+      font-size: 16px;
+      font-weight: 400;
+      line-height: 1;
+      transition: transform 0.2s ease;
+    }
+
+    .faq-item[open] .faq-icon {
+      transform: rotate(45deg);
+    }
+
+    .faq-item p {
+      margin: 0;
+      padding: 0 19px 18px;
+      color: var(--muted);
+      font-size: 13.5px;
+      line-height: 1.8;
+    }
+
+    .final-cta {
+      position: relative;
+      z-index: 1;
+      margin-top: clamp(56px, 8vw, 96px);
+      padding: 0 0 44px;
+    }
+
+    .cta-panel {
+      position: relative;
+      overflow: hidden;
+      padding: clamp(34px, 6vw, 64px) 22px;
+      border: 1px solid rgba(242, 209, 142, 0.28);
+      border-radius: 30px;
+      background:
+        radial-gradient(680px 280px at 50% 0%, rgba(242, 209, 142, 0.16), transparent 68%),
+        linear-gradient(180deg, rgba(18, 29, 43, 0.94), rgba(7, 13, 22, 0.96));
+      text-align: center;
+    }
+
+    .cta-panel h2 {
+      max-width: 680px;
+      margin-inline: auto;
+    }
+
+    .cta-panel p {
+      max-width: 600px;
+      margin: 0 auto;
+      color: var(--muted);
+      font-size: 14.5px;
+      line-height: 1.8;
+    }
+
+    .cta-actions {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      gap: 12px;
+      margin-top: 24px;
+    }
+
+    .cta-meta {
+      margin-top: 18px !important;
+      color: var(--muted-2) !important;
+      font-size: 12px !important;
+    }
+
+    .site-footer {
+      position: relative;
+      z-index: 1;
+      border-top: 1px solid rgba(255, 255, 255, 0.06);
+      padding: 22px 0 30px;
+      color: var(--muted-2);
+      font-size: 12px;
+    }
+
+    .footer-inner {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px 24px;
+    }
+
+    .footer-links {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px 18px;
+    }
+
+    .footer-links a:hover {
+      color: var(--gold);
+    }
+
+    @media (max-width: 960px) {
+      .highlight-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+
+      .plans {
+        grid-template-columns: 1fr;
+        max-width: 620px;
+        margin-inline: auto;
+      }
+
+      .plan-for {
+        min-height: 0;
+      }
+
+      .steps-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+    }
+
+    @media (max-width: 860px) {
+      .nav-links {
+        display: none;
+      }
+
+      .hero-grid {
+        grid-template-columns: 1fr;
+        gap: 26px;
+      }
+
+      .hero-copy {
+        text-align: center;
+      }
+
+      .eyebrow {
+        justify-content: center;
+      }
+
+      .lede {
+        margin-inline: auto;
+      }
+
+      .hero-actions,
+      .trust-list {
+        justify-content: center;
+      }
+
+      .visual-stage {
+        margin-top: 2px;
+      }
+    }
+
+    @media (max-width: 640px) {
+      .wrap {
+        width: calc(100% - 32px);
+      }
+
+      .nav {
+        min-height: 58px;
+      }
+
+      .brand {
+        font-size: 14px;
+      }
+
+      .nav-cta {
+        padding: 7px 13px;
+        font-size: 12px;
+      }
+
+      .hero {
+        padding-top: 30px;
+      }
+
+      h1 {
+        font-size: clamp(33px, 9.4vw, 44px);
+      }
+
+      .hero-actions .btn {
+        flex: 1 1 140px;
+        padding-inline: 16px;
+      }
+
+      .phone-frame {
+        width: min(248px, 64vw);
+        padding: 6px;
+        border-radius: 34px;
+      }
+
+      .phone-screen {
+        border-radius: 28px;
+      }
+
+      .float-pill {
+        padding: 8px 10px;
+        border-radius: 12px;
+      }
+
+      .float-pill strong {
+        font-size: 11px;
+      }
+
+      .float-pill span {
+        font-size: 10px;
+      }
+
+      .pill-a {
+        top: 10%;
+      }
+
+      .pill-b {
+        bottom: 8%;
+      }
+
+      .highlight {
+        padding: 15px 13px;
+        gap: 9px;
+      }
+
+      .highlight-icon {
+        width: 29px;
+        height: 29px;
+        border-radius: 10px;
+      }
+
+      .highlight strong {
+        font-size: 13px;
+      }
+
+      .highlight span {
+        font-size: 11px;
+      }
+
+      .section-head {
+        margin-bottom: 22px;
+      }
+
+      .section-sub {
+        font-size: 14px;
+      }
+
+      .gallery {
+        gap: 9px;
+      }
+
+      .shot-card {
+        padding: 6px;
+        border-radius: 16px;
+      }
+
+      .shot-media {
+        border-radius: 11px;
+        aspect-ratio: 39 / 65;
+      }
+
+      .shot-card figcaption {
+        justify-content: center;
+        padding: 9px 2px 4px;
+        text-align: center;
+      }
+
+      .shot-card strong {
+        font-size: 15px;
+      }
+
+      .shot-card span {
+        display: none;
+      }
+
+      .plan-card {
+        padding: 22px 18px 20px;
+      }
+
+      .notice-grid {
+        grid-template-columns: 1fr;
+      }
+
+      .notice-item {
+        padding: 16px;
+      }
+
+      .license-box {
+        padding: 15px;
+      }
+
+      .license-grid {
+        grid-template-columns: 1fr;
+      }
+
+      .steps-grid {
+        grid-template-columns: 1fr;
+      }
+
+      .faq-item summary {
+        padding: 15px 15px;
+        font-size: 13.5px;
+      }
+
+      .faq-item p {
+        padding: 0 15px 16px;
+        font-size: 13px;
+      }
+
+      .cta-panel {
+        border-radius: 24px;
+      }
+
+      .footer-inner {
+        justify-content: center;
+        text-align: center;
+      }
+
+      .footer-links {
+        justify-content: center;
+      }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      html {
+        scroll-behavior: auto;
+      }
+
+      *,
+      *::before,
+      *::after {
+        transition-duration: 0.01ms !important;
+        animation-duration: 0.01ms !important;
+      }
+    }
+  </style>
+</head>
+<body>
+  <a class="skip" href="#main">跳到主要内容</a>
+
+  <header class="site-header">
+    <div class="wrap nav">
+      <a class="brand" href="#top" aria-label="3D 圣诞树网页">
+        <span class="brand-mark" aria-hidden="true">✦</span>
+        <span>圣诞树网页</span>
+      </a>
+      <nav class="nav-links" aria-label="页面导航">
+        <a href="#preview">效果预览</a>
+        <a href="#pricing">三档方案</a>
+        <a href="#notice">购买须知</a>
+        <a href="#faq">常见问题</a>
+      </nav>
+      <a class="nav-cta" href="【替换为面包多商品链接】">立即购买</a>
+    </div>
+  </header>
+
+  <main id="main">
+    <section class="hero" id="top">
+      <div class="wrap hero-grid">
+        <div class="hero-copy">
+          <p class="eyebrow">3D Christmas Tree · Digital Product</p>
+          <h1>把祝福，<br />做成一棵<span class="gold">会发光的树</span></h1>
+          <p class="lede">
+            一棵能在手机上旋转、缩放、互动的 3D 圣诞树网页。
+            买一份单文件成品，或拿源码、可视化生成器与商用授权，自己交付给客户。
+          </p>
+          <div class="hero-actions">
+            <a class="btn btn-primary" href="【替换为面包多商品链接】">立即获取</a>
+            <a class="btn btn-ghost" href="#pricing">对比三档方案</a>
+          </div>
+          <ul class="trust-list" aria-label="商品特点">
+            <li>¥39.9 起</li>
+            <li>数字商品自动发货</li>
+            <li>文档 + FAQ 交付</li>
+            <li>授权范围清晰</li>
+          </ul>
+        </div>
+
+        <div class="visual-stage">
+          <div class="visual-glow" aria-hidden="true"></div>
+          <div class="phone-frame">
+            <span class="phone-notch" aria-hidden="true"></span>
+            <div class="phone-screen">
+              <img src="./assets/sample-warm.jpg" alt="暖金主题 3D 圣诞树网页效果预览" width="780" height="1400" />
+            </div>
+          </div>
+          <div class="float-pill pill-a">
+            <strong>3 套主题</strong>
+            <span>暖金 · 冰蓝 · 莓果</span>
+          </div>
+          <div class="float-pill pill-b">
+            <strong>单文件 HTML</strong>
+            <span>打开即看 · 可离线保存</span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="highlights" aria-label="核心特点">
+      <div class="wrap">
+        <div class="highlight-grid">
+          <div class="highlight">
+            <span class="highlight-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v18M5 8l7 5 7-5M5 16l7-5 7 5"/></svg>
+            </span>
+            <div>
+              <strong>3D 互动场景</strong>
+              <span>手机旋转、缩放、点装饰</span>
+            </div>
+          </div>
+          <div class="highlight">
+            <span class="highlight-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8"/><path d="M12 4v16M4 12h16"/></svg>
+            </span>
+            <div>
+              <strong>三套主题</strong>
+              <span>暖金 / 冰蓝 / 莓果自由切换</span>
+            </div>
+          </div>
+          <div class="highlight">
+            <span class="highlight-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M7 3h7l4 4v14H7z"/><path d="M14 3v4h4M10 12h5M10 16h5"/></svg>
+            </span>
+            <div>
+              <strong>单文件成品</strong>
+              <span>离线可看，本地生成导出</span>
+            </div>
+          </div>
+          <div class="highlight">
+            <span class="highlight-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l7 3v5c0 4.5-2.7 8.4-7 10-4.3-1.6-7-5.5-7-10V6z"/><path d="M9.5 12l1.8 1.8 3.5-3.8"/></svg>
+            </span>
+            <div>
+              <strong>授权清晰</strong>
+              <span>个人 / 商用 / 多客户交付</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="section" id="preview">
+      <div class="wrap">
+        <div class="section-head">
+          <p class="eyebrow">Live Preview</p>
+          <h2>三种主题，三种心情</h2>
+          <p class="section-sub">同一棵 3D 圣诞树，换一种灯光，就像换了一封信的语气。成品会在手机浏览器里流畅旋转与缩放。</p>
+        </div>
+        <div class="gallery">
+          <figure class="shot-card">
+            <div class="shot-media">
+              <img src="./assets/sample-warm.jpg" alt="暖金主题 3D 圣诞树成品预览" width="780" height="1400" loading="lazy" />
+            </div>
+            <figcaption><strong>暖金</strong><span>经典节庆，温暖明亮</span></figcaption>
+          </figure>
+          <figure class="shot-card">
+            <div class="shot-media">
+              <img src="./assets/sample-ice.jpg" alt="冰蓝主题 3D 圣诞树成品预览" width="780" height="1400" loading="lazy" />
+            </div>
+            <figcaption><strong>冰蓝</strong><span>清透安静，冬日气息</span></figcaption>
+          </figure>
+          <figure class="shot-card">
+            <div class="shot-media">
+              <img src="./assets/sample-berry.jpg" alt="莓果主题 3D 圣诞树成品预览" width="780" height="1400" loading="lazy" />
+            </div>
+            <figcaption><strong>莓果</strong><span>柔和浪漫，温柔节庆</span></figcaption>
+          </figure>
+        </div>
+      </div>
+    </section>
+
+    <section class="section" id="pricing">
+      <div class="wrap">
+        <div class="section-head center">
+          <p class="eyebrow">Pricing</p>
+          <h2>三档方案，按你的用途选择</h2>
+          <p class="section-sub">一次购买，平台自动发货。成品自用、给客户做项目，或把它当成一个小型数字礼物项目来测试。</p>
+        </div>
+
+        <div class="plans">
+          <article class="plan-card">
+            <span class="plan-badge">先拿成品</span>
+            <h3>模板包</h3>
+            <p class="plan-for">适合先拥有单文件成品，用于个人自用或作为个人礼物赠送的人。</p>
+            <p class="plan-price"><span class="currency">¥</span>39.9<small>一次性</small></p>
+            <ul class="plan-list">
+              <li>单文件 3D 圣诞树成品（HTML，可离线打开）</li>
+              <li>暖金 / 冰蓝 / 莓果 3 套主题</li>
+              <li>使用说明（含自定义与部署教程；可改称呼、文案、主题）</li>
+              <li><strong>个人使用授权</strong></li>
+            </ul>
+            <p class="plan-exclude">不含：可视化生成器、生成器源码、完整前端工程、落地页、商用授权与更新。</p>
+            <a class="btn btn-outline" href="【替换为面包多商品链接】" data-tier="starter">购买模板包</a>
+          </article>
+
+          <article class="plan-card featured">
+            <span class="plan-badge">给客户做项目</span>
+            <h3>商用版</h3>
+            <p class="plan-for">适合独立开发者、设计师、工作室或礼品类小团队，用于一个站点或客户项目。</p>
+            <p class="plan-price"><span class="currency">¥</span>129<small>一次性</small></p>
+            <ul class="plan-list">
+              <li><strong>项目源码</strong>（3D 场景 + 3 套主题）</li>
+              <li><strong>可视化生成器</strong>：称呼、文案、主题、最多 6 张本地压缩照片，导出单文件 HTML</li>
+              <li>落地页 + 完整部署文档</li>
+              <li><strong>商用授权</strong>：一个主体 / 一个主要站点，可给客户做项目</li>
+            </ul>
+            <p class="plan-exclude">不含：7 天内容包、一年更新、多独立站点 / 多品牌部署授权、一对一安装与代运营。</p>
+            <a class="btn btn-primary" href="【替换为面包多商品链接】" data-tier="commercial">购买商用版</a>
+          </article>
+
+          <article class="plan-card">
+            <span class="plan-badge">内容包 + 一年更新</span>
+            <h3>创业版</h3>
+            <p class="plan-for">适合准备把数字礼物做成小项目测试，需要内容素材与多客户交付授权的人。</p>
+            <p class="plan-price"><span class="currency">¥</span>299<small>一次性</small></p>
+            <ul class="plan-list">
+              <li><strong>商用版全部内容</strong></li>
+              <li><strong>7 天内容包</strong>：发布计划、短视频脚本、封面文案、文案与标签、沟通话术</li>
+              <li>上架与运营指南 + <strong>一年版本更新</strong></li>
+              <li><strong>可为多个客户交付，并部署多个独立站点或实例的授权</strong>（不得转售源包）</li>
+            </ul>
+            <p class="plan-exclude">不支持转售、公开分发或再上架源包；不承诺流量、订单或收入。</p>
+            <a class="btn btn-outline" href="【替换为面包多商品链接】" data-tier="pro">购买创业版</a>
+          </article>
+        </div>
+
+        <p class="pricing-note">
+          三档均为数字商品，付款后由平台自动发货。不含一对一安装、远程协助、代部署或代运营。
+        </p>
+      </div>
+    </section>
+
+    <section class="section" id="notice">
+      <div class="wrap">
+        <div class="notice-panel">
+          <div class="section-head">
+            <p class="eyebrow">Buy With Clarity</p>
+            <h2>购买前，请先知道这些事</h2>
+            <p class="section-sub">把能力边界写清楚，比夸大承诺更重要。下面这些也是本商品的一部分。</p>
+          </div>
+          <div class="notice-grid">
+            <div class="notice-item">
+              <strong>仓库公开，不卖“保密源码”</strong>
+              <p>项目仓库为公开仓库，源码可被查看。你购买的是整理好的交付包、文档、清晰的授权，以及可选的内容包与更新，而不是“独家”或“防破解”。</p>
+            </div>
+            <div class="notice-item">
+              <strong>生成器导出单文件，不自动托管</strong>
+              <p>生成器在浏览器本地生成并下载单文件 HTML，不会自动发布链接，也不会自动部署。要公开访问，请按部署文档自行上传到静态托管平台。</p>
+            </div>
+            <div class="notice-item">
+              <strong>收款提示层不是自动到账验证</strong>
+              <p>生成器内置可选的 5.20 收款提示层，仅展示个人收款码并让客户手动确认；不查询支付账单、不验证到账，也不是自动收银或自动出链系统。</p>
+            </div>
+            <div class="notice-item">
+              <strong>不承诺收益，不支持一对一安装</strong>
+              <p>不保证流量、订单或收入。支持范围为包内文档、FAQ 与异步文字回复（通常 1–2 个工作日，节假日顺延），不提供远程协助或代运营。</p>
+            </div>
+          </div>
+          <div class="license-box">
+            <h3>授权摘要</h3>
+            <div class="license-grid">
+              <div class="license-item">
+                <strong>模板包</strong>
+                <span>个人非商业使用；可按说明改文案与主题；不可商用、转售或公开分发。</span>
+              </div>
+              <div class="license-item">
+                <strong>商用版</strong>
+                <span>一个主体 / 一个主要站点（含子路径）；可为客户做项目；不可转售源包。</span>
+              </div>
+              <div class="license-item">
+                <strong>创业版</strong>
+                <span>多客户交付 + 多独立站点/实例部署 + 一年更新；不可转售源包。</span>
+              </div>
+            </div>
+            <p class="license-note">以上为非独占授权，不转让著作权；详细条款以包内《授权说明》为准。</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="section" id="how">
+      <div class="wrap">
+        <div class="section-head">
+          <p class="eyebrow">How It Works</p>
+          <h2>下单之后，按包内文档使用</h2>
+          <p class="section-sub">没有隐藏步骤，也不需要私下加联系方式。所有文件与说明都由平台自动交付。</p>
+        </div>
+        <div class="steps-grid">
+          <article class="step-card">
+            <span class="step-num">01</span>
+            <h3>选择档位并下单</h3>
+            <p>根据用途选择模板包、商用版或创业版，付款后由平台自动发送对应 ZIP。</p>
+          </article>
+          <article class="step-card">
+            <span class="step-num">02</span>
+            <h3>下载并解压</h3>
+            <p>及时保存到电脑或自己的网盘，先阅读包内说明文档，确认文件完整。</p>
+          </article>
+          <article class="step-card">
+            <span class="step-num">03</span>
+            <h3>打开或部署使用</h3>
+            <p>模板包用浏览器打开单文件 HTML；商用版和创业版按文档配置生成器或部署。</p>
+          </article>
+          <article class="step-card">
+            <span class="step-num">04</span>
+            <h3>按授权范围使用</h3>
+            <p>个人使用、一个站点商用，或多个客户交付——不同档位对应不同授权，不得转售源包。</p>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <section class="section" id="faq">
+      <div class="wrap faq-wrap">
+        <div class="section-head center">
+          <p class="eyebrow">FAQ</p>
+          <h2>购买前常见问题</h2>
+        </div>
+        <div class="faq-list">
+          <details class="faq-item">
+            <summary>
+              <span>我完全不会代码，可以买哪一档？</span>
+              <span class="faq-icon" aria-hidden="true">+</span>
+            </summary>
+            <p>只需要单文件成品时选模板包，解压后用浏览器打开 HTML 即可。商用版和创业版包含源码、生成器与部署流程，需要基本的文件操作能力，并按文档自行部署；不提供一对一安装。</p>
+          </details>
+          <details class="faq-item">
+            <summary>
+              <span>模板包包含生成器吗？</span>
+              <span class="faq-icon" aria-hidden="true">+</span>
+            </summary>
+            <p>不包含。模板包是单文件 3D 圣诞树成品 + 3 套主题 + 使用说明 + 个人使用授权。可视化生成器、项目源码、落地页与商用授权都在商用版中。</p>
+          </details>
+          <details class="faq-item">
+            <summary>
+              <span>生成器会自动帮我发布链接或托管吗？</span>
+              <span class="faq-icon" aria-hidden="true">+</span>
+            </summary>
+            <p>不会。生成器只在你本地浏览器里生成并下载单文件 HTML，不会自动创建公开链接，也不会自动部署。需要链接时，请按部署文档自行上传到静态托管平台。</p>
+          </details>
+          <details class="faq-item">
+            <summary>
+              <span>生成器里的收款层会自动确认付款吗？</span>
+              <span class="faq-icon" aria-hidden="true">+</span>
+            </summary>
+            <p>不会。它是可选的展示与确认层，使用你自己的收款码并让客户手动点击确认，不查询支付账单、不验证到账，也不是自动收银系统。请自行核对收款记录。</p>
+          </details>
+          <details class="faq-item">
+            <summary>
+              <span>为什么公开仓库还要收费？</span>
+              <span class="faq-icon" aria-hidden="true">+</span>
+            </summary>
+            <p>因为项目仓库是公开的，源码可以被查看；你付费购买的是整理好的成品/源码交付包、文档、明确的商用授权，以及可选的内容包与更新。我们不把“独家源码”或“防破解”作为卖点。</p>
+          </details>
+          <details class="faq-item">
+            <summary>
+              <span>可以商用吗？可以转卖源码包吗？</span>
+              <span class="faq-icon" aria-hidden="true">+</span>
+            </summary>
+            <p>模板包仅限个人使用，不可商用。商用版允许一个主体 / 一个主要站点商用并用于客户项目；创业版允许为多个客户交付，并可部署多个独立站点或实例。三档都禁止转售、公开分发或再上架源包。</p>
+          </details>
+          <details class="faq-item">
+            <summary>
+              <span>创业版的一年更新包含什么？</span>
+              <span class="faq-icon" aria-hidden="true">+</span>
+            </summary>
+            <p>自购买起一年内可获得本产品后续版本更新，不额外收费；不承诺固定更新频率或特定新功能。更新仅限原购买者，不可转让。模板包与商用版不含后续更新。</p>
+          </details>
+          <details class="faq-item">
+            <summary>
+              <span>买后可以退款吗？</span>
+              <span class="faq-icon" aria-hidden="true">+</span>
+            </summary>
+            <p>数字内容可复制，文件成功交付或下载后不支持无理由退款，也不因不会使用、不会部署或没有产生收益而退款。若文件损坏、缺件、无法解压或与描述明显不符，请在购买平台规定的售后期限内通过平台订单消息提供订单号与截图，核实后补发或按平台规则处理。</p>
+          </details>
+          <details class="faq-item">
+            <summary>
+              <span>有客服或安装教学吗？</span>
+              <span class="faq-icon" aria-hidden="true">+</span>
+            </summary>
+            <p>提供文档、FAQ 与异步文字回复，通常 1–2 个工作日内处理（节假日顺延）。不提供一对一安装、远程协助、语音电话、即时在线客服或代运营。</p>
+          </details>
+          <details class="faq-item">
+            <summary>
+              <span>照片会上传到哪里吗？</span>
+              <span class="faq-icon" aria-hidden="true">+</span>
+            </summary>
+            <p>生成器在浏览器本地压缩照片并写入导出的 HTML 文件，不向服务器上传。你自行部署的站点、托管平台与对外分享的文件由你负责管理。</p>
+          </details>
+          <details class="faq-item">
+            <summary>
+              <span>苹果和安卓手机都能看吗？</span>
+              <span class="faq-icon" aria-hidden="true">+</span>
+            </summary>
+            <p>成品面向现代手机浏览器设计，建议使用 iPhone Safari、Android Chrome 或常见内置浏览器；若遇到显示异常，可以尝试在系统浏览器中打开。</p>
+          </details>
+        </div>
+      </div>
+    </section>
+
+    <section class="final-cta" id="buy">
+      <div class="wrap">
+        <div class="cta-panel">
+          <p class="eyebrow">One Last Thing</p>
+          <h2>准备好送出一棵会发光的树了吗？</h2>
+          <p>数字商品 · 平台自动发货 · 文档交付。按你的用途选择模板包、商用版或创业版。</p>
+          <div class="cta-actions">
+            <a class="btn btn-primary" href="【替换为面包多商品链接】">前往面包多购买</a>
+            <a class="btn btn-ghost" href="#pricing">再看一眼三档对比</a>
+          </div>
+          <p class="cta-meta">购买前请阅读上方“购买须知”与 FAQ；支持范围为文档 + FAQ + 异步回复。</p>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="wrap footer-inner">
+      <span>© 2026 圣诞树网页 · 数字商品自动发货</span>
+      <nav class="footer-links" aria-label="页脚导航">
+        <a href="#preview">效果预览</a>
+        <a href="#pricing">三档方案</a>
+        <a href="#notice">购买须知</a>
+        <a href="#faq">常见问题</a>
+      </nav>
+    </div>
+  </footer>
+</body>
+</html>

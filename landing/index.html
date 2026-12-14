@@ -4,55 +4,57 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
   <meta name="theme-color" content="#050b14" />
-  <title>圣诞树礼物定制 · 把祝福做成一棵会发光的树</title>
-  <meta name="description" content="专属称呼、照片和祝福，做成一份能旋转互动的 3D 圣诞树礼物。微信直接打开，含链接、二维码和离线文件。" />
-  <meta property="og:title" content="把说不出口的话，做成一棵会发光的树" />
-  <meta property="og:description" content="专属 3D 圣诞树礼物：称呼、照片、祝福都挂在树上。微信打开就能看，24 小时交付。" />
+  <title>3D 圣诞树网页｜单文件成品 · 生成器 · 商用授权</title>
+  <meta name="description" content="一棵能在手机上旋转互动的 3D 圣诞树网页。三档数字产品：¥39.9 单文件成品、¥129 源码与生成器商用版、¥299 含内容包与一年更新的创业版。平台自动发货。" />
+  <meta property="og:title" content="3D 圣诞树网页｜把祝福做成一棵会发光的树" />
+  <meta property="og:description" content="单文件成品 / 可视化生成器 / 商用授权。三档可选，¥39.9 起，数字商品自动发货。" />
   <meta property="og:type" content="website" />
   <meta property="og:image" content="./assets/sample-warm.jpg" />
+  <link rel="icon" href="data:image/svg+xml;base64,PHN2ZyB4bWxucz0naHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmcnIHZpZXdCb3g9JzAgMCA2NCA2NCc+PHJlY3Qgd2lkdGg9JzY0JyBoZWlnaHQ9JzY0JyByeD0nMTQnIGZpbGw9JyMwNTBiMTQnLz48dGV4dCB4PSczMicgeT0nNDUnIGZvbnQtc2l6ZT0nMzYnIHRleHQtYW5jaG9yPSdtaWRkbGUnIGZpbGw9JyNmM2M5NmInPuKcpjwvdGV4dD48L3N2Zz4=" />
   <link rel="stylesheet" href="./landing.css" />
 </head>
 <!--
-  上线前需要替换的 3 个地方：
-  1. 微信号：搜索「【替换为你的微信】」，联系卡和页脚各 1 处。
-  2. 微信二维码：把二维码图片放到 landing/assets/wechat-qr.png，
-     然后把 .qr-box 里的占位内容换成 <img src="./assets/wechat-qr.png" alt="微信二维码" />。
-  3. 生成器地址：搜索「../builder/」，如果部署路径不同，改成实际地址。
+  上线前需要替换：
+  1. 购买链接：搜索「【替换为商品链接】」，共 4 处（三张价格卡 + 底部按钮）。
+     若三档分别建商品，可把三张价格卡分别换成对应商品链接。
+  2. 生成器入口：landing/ 下使用 ../builder/，studio/ 根目录自动切换为 ./builder/
+     （生成器包含在商用版 / 创业版）。如果部署路径不同，搜索「data-builder-link」调整。
 -->
 <body>
   <a class="skip" href="#main">跳到主要内容</a>
 
   <header class="site-head">
-    <a class="brand" href="#top" aria-label="圣诞树礼物定制">
+    <a class="brand" href="#top" aria-label="圣诞树网页数字产品">
       <span class="brand-mark" aria-hidden="true">✦</span>
-      <span>圣诞树礼物</span>
+      <span>圣诞树网页</span>
     </a>
     <nav class="head-nav" aria-label="页面导航">
-      <a href="#pricing">套餐</a>
-      <a href="#works">作品</a>
+      <a href="#pricing">三档方案</a>
+      <a href="#boundary">购买须知</a>
+      <a href="#works">效果预览</a>
       <a href="#faq">问答</a>
     </nav>
-    <a class="btn btn-small" href="#contact">微信咨询</a>
+    <a class="btn btn-small" href="#pricing">看三档</a>
   </header>
 
   <main id="main">
     <section class="hero" id="top">
       <div class="hero-copy reveal">
-        <p class="eyebrow">2026 CHRISTMAS · 限定定制</p>
-        <h1>把说不出口的话，<br />做成一棵<span class="gold">会发光的树</span></h1>
+        <p class="eyebrow">2026 · 数字产品</p>
+        <h1>把祝福，做成<br />一棵<span class="gold">会发光的树</span></h1>
         <p class="lede">
-          专属称呼、你们的照片、想说的话，都挂在树上。<br class="mobile-only" />
-          微信点开就能看，能旋转、能互动，也能一直留着。
+          一棵能在手机上旋转、缩放、互动的 3D 圣诞树网页。<br class="mobile-only" />
+          买一份单文件成品，或拿源码、可视化生成器与商用授权，自己部署或发给对方。
         </p>
         <div class="hero-actions">
-          <a class="btn" href="#pricing">看套餐 · 5.20 起</a>
-          <a class="btn btn-ghost" href="#works">先看作品</a>
+          <a class="btn" href="#pricing">看三档方案 · ¥39.9 起</a>
+          <a class="btn btn-ghost" href="../builder/" data-builder-link>打开生成器</a>
         </div>
         <ul class="trust">
-          <li>专属链接</li>
-          <li>二维码</li>
-          <li>离线文件</li>
-          <li>不用下载 App</li>
+          <li>¥39.9 起</li>
+          <li>平台自动发货</li>
+          <li>文档 + FAQ 交付</li>
+          <li>买家自助部署</li>
         </ul>
       </div>
 
@@ -60,48 +62,48 @@
         <div class="glow" aria-hidden="true"></div>
         <div class="phone">
           <span class="phone-notch" aria-hidden="true"></span>
-          <img src="./assets/sample-warm.jpg" alt="暖金主题的 3D 圣诞树样例，树前木牌写着收礼人的名字" width="780" height="1400" />
+          <img src="./assets/sample-warm.jpg" alt="暖金主题 3D 圣诞树网页效果预览" width="780" height="1400" />
         </div>
-        <p class="float-tag"><span>✦</span> 她的名字，就写在树前</p>
+        <p class="float-tag"><span>✦</span> 名字、照片与祝福都在树里</p>
       </div>
     </section>
 
     <section class="section" id="features">
       <div class="section-head reveal">
-        <p class="eyebrow">NOT A TEMPLATE</p>
-        <h2>不是模板换字，<br class="mobile-only" />是只属于你们的一棵树</h2>
-        <p class="section-sub">同样的 3D 场景，换一个人、换一段故事，就是完全不同的礼物。</p>
+        <p class="eyebrow">WHAT YOU GET</p>
+        <h2>已经做好的 3D 圣诞树网页，<br class="mobile-only" />不是一次性视频</h2>
+        <p class="section-sub">同一套运行时，三种主题；成品是一个可离线打开、可自行部署的单文件 HTML。</p>
       </div>
       <div class="feature-grid">
         <article class="feature reveal">
-          <span class="feature-icon" aria-hidden="true">名</span>
-          <h3>专属称呼与祝福</h3>
-          <p>标题、副标题、拆礼物后的一句话、贺卡落款，都按你们的故事来。</p>
-        </article>
-        <article class="feature reveal">
-          <span class="feature-icon" aria-hidden="true">照</span>
-          <h3>照片挂上树</h3>
-          <p>最多 6 张拍立得挂在树周围，点开就是大图，不是简单贴一张背景。</p>
+          <span class="feature-icon" aria-hidden="true">触</span>
+          <h3>3D 互动场景</h3>
+          <p>单指旋转、双指缩放，点装饰、礼物和苹果都有反馈，不用安装任何 App。</p>
         </article>
         <article class="feature reveal">
           <span class="feature-icon" aria-hidden="true">色</span>
-          <h3>三种主题</h3>
-          <p>暖金、冰蓝、莓果。下单时选一种，收礼人打开后也能随时切换。</p>
+          <h3>三套主题</h3>
+          <p>暖金、冰蓝、莓果。打开后可以随时切换，换一种灯光就是另一种心情。</p>
         </article>
         <article class="feature reveal">
-          <span class="feature-icon" aria-hidden="true">礼</span>
-          <h3>拆礼物彩蛋</h3>
-          <p>第一次打开才有的开场，之后不再重复。这个小设计，很多人会截图。</p>
+          <span class="feature-icon" aria-hidden="true">档</span>
+          <h3>单文件 HTML</h3>
+          <p>成品自包含、不依赖第三方 CDN。可本地浏览器打开，也可部署到静态托管平台。</p>
         </article>
         <article class="feature reveal">
-          <span class="feature-icon" aria-hidden="true">触</span>
-          <h3>手机直接玩</h3>
-          <p>单指旋转、双指缩放，点装饰、礼物和苹果都有回应，不用装任何东西。</p>
+          <span class="feature-icon" aria-hidden="true">生</span>
+          <h3>可视化生成器</h3>
+          <p>商用版 / 创业版包含：填称呼、标题、祝福，选主题，最多 6 张照片本地压缩，预览后导出单文件。</p>
         </article>
         <article class="feature reveal">
-          <span class="feature-icon" aria-hidden="true">存</span>
-          <h3>能留很久</h3>
-          <p>链接、二维码、离线 HTML 三种交付。平台变了，文件还在。</p>
+          <span class="feature-icon" aria-hidden="true">权</span>
+          <h3>授权边界清晰</h3>
+          <p>个人自用、单主体或站点商用、多客户交付，三档对应不同授权，不转售源包。</p>
+        </article>
+        <article class="feature reveal">
+          <span class="feature-icon" aria-hidden="true">文</span>
+          <h3>文档 + FAQ</h3>
+          <p>包内附自定义、部署与常见问题说明，支持看文档自助操作，不提供一对一安装。</p>
         </article>
       </div>
     </section>
@@ -109,97 +111,103 @@
     <section class="section" id="pricing">
       <div class="section-head reveal">
         <p class="eyebrow">PRICING</p>
-        <h2>选一个价位，把心意交付</h2>
-        <p class="section-sub">所有档位都含 2 次修改，正常 24 小时内交付。不接违法、侵权和恶搞真人的内容。</p>
+        <h2>三档方案，按用途选择</h2>
+        <p class="section-sub">一次购买，平台自动发货。成品自用、给客户做项目，或作为数字礼物项目测试。</p>
       </div>
 
       <div class="price-grid">
         <article class="price-card reveal">
-          <p class="plan">自助版</p>
-          <p class="price"><span>¥</span>5.20</p>
-          <p class="plan-desc">文案已经想好，想自己动手的人。</p>
-          <ul>
-            <li>生成器链接</li>
-            <li>自己填文案、选主题、传照片</li>
-            <li>1 次发布</li>
-            <li>专属链接 + 二维码</li>
-          </ul>
-          <a class="btn btn-ghost btn-block" href="../builder/">获取生成器</a>
-        </article>
-
-        <article class="price-card reveal">
-          <p class="plan">基础版</p>
+          <span class="badge">先拿成品</span>
+          <p class="plan">模板包</p>
           <p class="price"><span>¥</span>39.9</p>
-          <p class="plan-desc">想省事，把文案交给我的人。</p>
+          <p class="plan-desc">想拥有单文件成品，用于个人自用或作为个人礼物赠送。</p>
           <ul>
-            <li>代填文案 + 选主题</li>
-            <li>2 次修改</li>
-            <li>专属链接 + 二维码</li>
-            <li>离线 HTML 文件</li>
+            <li>单文件 3D 圣诞树成品（HTML，可离线打开）</li>
+            <li>暖金 / 冰蓝 / 莓果 3 套主题</li>
+            <li>使用说明（含自定义与部署教程，可按说明改称呼、文案、主题）</li>
+            <li>个人使用授权</li>
           </ul>
-          <a class="btn btn-ghost btn-block" href="#contact">微信咨询</a>
+          <p class="plan-exclude">不含：可视化生成器、生成器源码、完整前端工程、落地页、商用授权与更新。</p>
+          <a class="btn btn-ghost btn-block" href="【替换为商品链接】">购买模板包</a>
         </article>
 
         <article class="price-card featured reveal">
-          <span class="badge">最受欢迎</span>
-          <p class="plan">纪念版</p>
-          <p class="price"><span>¥</span>69.9</p>
-          <p class="plan-desc">有合照，想认真留一份的人。</p>
+          <span class="badge">给客户做项目</span>
+          <p class="plan">商用版</p>
+          <p class="price"><span>¥</span>129</p>
+          <p class="plan-desc">独立开发者、设计师、工作室或礼品类小团队，用于一个站点或客户项目。</p>
           <ul>
-            <li>含基础版全部内容</li>
-            <li>最多 6 张照片挂树</li>
-            <li>二维码交付图</li>
-            <li>优先排期</li>
+            <li>项目源码（3D 场景 + 3 套主题）</li>
+            <li>可视化生成器：称呼、文案、主题、最多 6 张本地压缩照片，导出单文件 HTML</li>
+            <li>落地页 + 完整部署文档</li>
+            <li>商用授权：一个主体 / 一个主要站点，可给客户做项目</li>
           </ul>
-          <a class="btn btn-block" href="#contact">微信咨询</a>
+          <p class="plan-exclude">不含：7 天内容包、一年更新、多独立站点 / 多品牌部署授权、一对一安装与代运营。</p>
+          <a class="btn btn-block" href="【替换为商品链接】">购买商用版</a>
         </article>
 
         <article class="price-card reveal">
-          <p class="plan">高定版</p>
-          <p class="price"><span>¥</span>99</p>
-          <p class="plan-desc">重要节点，想要独一无二的人。</p>
+          <span class="badge">内容包 + 一年更新</span>
+          <p class="plan">创业版</p>
+          <p class="price"><span>¥</span>299</p>
+          <p class="plan-desc">准备把数字礼物做成小项目测试，需要内容素材与多客户交付授权。</p>
           <ul>
-            <li>专属配色微调</li>
-            <li>1 对 1 文案打磨</li>
-            <li>24h 加急</li>
-            <li>2 次修改</li>
+            <li>商用版全部内容</li>
+            <li>7 天内容包：发布计划、短视频脚本、封面文案、文案与标签、沟通话术</li>
+            <li>上架与运营指南 + 一年版本更新</li>
+            <li>可为多个客户交付，并部署多个独立站点或实例（不得转售源包）</li>
           </ul>
-          <a class="btn btn-ghost btn-block" href="#contact">微信咨询</a>
+          <p class="plan-exclude">不支持转售、公开分发或再上架源包；不承诺流量、订单或收入。</p>
+          <a class="btn btn-ghost btn-block" href="【替换为商品链接】">购买创业版</a>
         </article>
       </div>
 
       <p class="price-note reveal">
-        第 3 次修改起 10 元/次；加急 +20 元，当天出。
-        <a href="../builder/">已购买？直接进入生成器 →</a>
+        三档均为数字商品，付款后由平台自动发货。不含一对一安装、远程协助、代部署或代运营。
       </p>
+    </section>
+
+    <section class="privacy reveal" id="boundary" aria-labelledby="boundary-title">
+      <div class="privacy-copy">
+        <p class="eyebrow">BUY WITH CLARITY</p>
+        <h2 id="boundary-title">购买前，请先知道这些事</h2>
+        <p>把能力边界写清楚，比夸大承诺更重要。下面这些也是产品的一部分，能接受再下单。</p>
+      </div>
+      <ul class="privacy-list">
+        <li><strong>公开仓库</strong><span>源码可查看，卖的是交付包、文档与授权，不是保密源码</span></li>
+        <li><strong>只导单文件</strong><span>生成器导出单个 HTML，不自动生成链接，也不自动托管</span></li>
+        <li><strong>收款提示层</strong><span>可选展示与人工确认，不验证到账，不是自动收银</span></li>
+        <li><strong>照片本地处理</strong><span>生成器在浏览器本地压缩照片，不上传服务器</span></li>
+        <li><strong>不承诺收益</strong><span>不保证流量、订单或收入，也不提供一对一安装与代运营</span></li>
+      </ul>
     </section>
 
     <section class="section" id="how">
       <div class="section-head reveal">
         <p class="eyebrow">HOW IT WORKS</p>
-        <h2>四步，最快十分钟</h2>
-        <p class="section-sub">你只需要提供故事，剩下的交给我。</p>
+        <h2>下单之后，按包内文档使用</h2>
+        <p class="section-sub">没有隐藏步骤，文件与说明均由平台自动交付。</p>
       </div>
       <ol class="steps">
         <li class="reveal">
           <span class="step-num">01</span>
-          <h3>选套餐</h3>
-          <p>告诉我送给谁、大概想说什么，我帮你选合适的档位。</p>
+          <h3>选档下单</h3>
+          <p>按用途选择模板包、商用版或创业版，付款后由平台自动发送对应 ZIP。</p>
         </li>
         <li class="reveal">
           <span class="step-num">02</span>
-          <h3>发资料</h3>
-          <p>称呼、祝福、落款、主题，最多 6 张照片。照片越清晰越好。</p>
+          <h3>下载并解压</h3>
+          <p>及时保存到电脑或自己的网盘，先阅读包内说明文档，确认文件完整。</p>
         </li>
         <li class="reveal">
           <span class="step-num">03</span>
-          <h3>生成</h3>
-          <p>我先做第一版给你确认，含 2 次修改，改到你觉得对为止。</p>
+          <h3>打开或部署</h3>
+          <p>模板包用浏览器打开单文件 HTML；商用版和创业版按文档配置生成器或自行部署到静态托管。</p>
         </li>
         <li class="reveal">
           <span class="step-num">04</span>
-          <h3>收礼物</h3>
-          <p>拿到专属链接、二维码和离线文件，直接转发给收礼人。</p>
+          <h3>按授权使用</h3>
+          <p>个人自用、一个站点商用，或多个客户交付；不同档位对应不同授权，不得转售源包。</p>
         </li>
       </ol>
     </section>
@@ -207,111 +215,101 @@
     <section class="section" id="works">
       <div class="section-head reveal">
         <p class="eyebrow">THEMES</p>
-        <h2>三种颜色，三种心情</h2>
-        <p class="section-sub">同一个场景，换一种光，就像换了一封信的语气。</p>
+        <h2>三种主题，三种心情</h2>
+        <p class="section-sub">同一棵 3D 圣诞树，换一种灯光，就像换了一封信的语气。</p>
       </div>
       <div class="gallery">
         <figure class="reveal">
-          <div class="shot"><img src="./assets/sample-warm.jpg" alt="暖金主题圣诞树样例" width="780" height="1400" /></div>
-          <figcaption><strong>暖金</strong><span>经典圣诞，适合家人和长辈</span></figcaption>
+          <div class="shot"><img src="./assets/sample-warm.jpg" alt="暖金主题 3D 圣诞树成品预览" width="780" height="1400" /></div>
+          <figcaption><strong>暖金</strong><span>经典节庆，温暖明亮</span></figcaption>
         </figure>
         <figure class="reveal">
-          <div class="shot"><img src="./assets/sample-ice.jpg" alt="冰蓝主题圣诞树样例" width="780" height="1400" /></div>
-          <figcaption><strong>冰蓝</strong><span>安静清透，适合异地和想念</span></figcaption>
+          <div class="shot"><img src="./assets/sample-ice.jpg" alt="冰蓝主题 3D 圣诞树成品预览" width="780" height="1400" /></div>
+          <figcaption><strong>冰蓝</strong><span>清透安静，冬日气息</span></figcaption>
         </figure>
         <figure class="reveal">
-          <div class="shot"><img src="./assets/sample-berry.jpg" alt="莓果主题圣诞树样例" width="780" height="1400" /></div>
-          <figcaption><strong>莓果</strong><span>温柔浪漫，适合恋人和好朋友</span></figcaption>
+          <div class="shot"><img src="./assets/sample-berry.jpg" alt="莓果主题 3D 圣诞树成品预览" width="780" height="1400" /></div>
+          <figcaption><strong>莓果</strong><span>柔和浪漫，温柔节庆</span></figcaption>
         </figure>
       </div>
-    </section>
-
-    <section class="privacy reveal" aria-labelledby="privacy-title">
-      <div class="privacy-copy">
-        <p class="eyebrow">PRIVACY</p>
-        <h2 id="privacy-title">照片只在你的手机里处理</h2>
-        <p>生成器在你的设备本地压缩照片，生成过程不上传服务器。你确认成品后，才会把文件发给我上线。</p>
-      </div>
-      <ul class="privacy-list">
-        <li><strong>不上传</strong><span>生成器不联网存照片</span></li>
-        <li><strong>不存档</strong><span>不做案例除非你同意</span></li>
-        <li><strong>7 天删除</strong><span>交付后清理原始文件</span></li>
-      </ul>
     </section>
 
     <section class="section" id="faq">
       <div class="section-head reveal">
         <p class="eyebrow">FAQ</p>
-        <h2>你可能想问</h2>
+        <h2>购买前常见问题</h2>
       </div>
       <div class="faq reveal">
         <details>
-          <summary>收礼人需要下载 App 吗？</summary>
-          <p>不需要。微信里点开链接就能看，也可以扫码或保存离线文件。</p>
+          <summary>完全不会代码，可以买哪一档？</summary>
+          <p>只需要单文件成品时选模板包，解压后用浏览器打开 HTML 即可。商用版和创业版包含源码、生成器与部署流程，需要基本的文件操作能力，并按文档自行部署；不提供一对一安装。</p>
         </details>
         <details>
-          <summary>第一次打开为什么有个礼物盒？</summary>
-          <p>那是只出现一次的拆礼物彩蛋。第二次打开会直接进入完整的树，不会重复打扰。</p>
+          <summary>模板包包含生成器吗？</summary>
+          <p>不包含。模板包是单文件 3D 圣诞树成品 + 3 套主题 + 使用说明（含自定义与部署教程）+ 个人使用授权。可视化生成器、项目源码、落地页与商用授权都在商用版中。</p>
         </details>
         <details>
-          <summary>苹果和安卓都能看吗？</summary>
-          <p>可以。建议用 iPhone Safari、Android Chrome 或微信内置浏览器打开；如果显示异常，点右上角“在浏览器打开”。</p>
+          <summary>生成器会自动生成链接或帮我托管吗？</summary>
+          <p>不会。生成器只在浏览器本地生成并下载单文件 HTML，不会自动创建公开链接，也不会自动部署。需要链接时，请按部署文档自行上传到静态托管平台；也可以直接把文件发给对方本地打开。</p>
         </details>
         <details>
-          <summary>能改几次？</summary>
-          <p>含 2 次修改（文案、主题、照片替换）。第 3 次起 10 元/次，改完需要重新生成和发布。</p>
+          <summary>生成器里的收款提示层会自动确认付款吗？</summary>
+          <p>不会。它是可选的展示与人工确认层，使用自己的收款码并让客户手动确认，不查询支付账单、不验证到账，也不是自动收银系统。请自行核对收款记录。</p>
         </details>
         <details>
-          <summary>链接会过期吗？</summary>
-          <p>不会主动过期，但建议同时保存离线文件，避免平台调整或域名变化。</p>
+          <summary>照片会上传到服务器吗？</summary>
+          <p>生成器在浏览器本地压缩照片并写入导出的 HTML 文件，不向服务器上传。你自行部署的站点、托管平台与对外分享的文件由你负责管理。</p>
         </details>
         <details>
-          <summary>照片会泄露吗？</summary>
-          <p>生成器在本地处理，不上传；成品文件只用于部署，交付后 7 天内删除。未经同意不会用于案例展示。</p>
+          <summary>可以商用吗？可以转卖源码包吗？</summary>
+          <p>模板包仅限个人使用，不可商用。商用版允许一个主体 / 一个主要站点商用并用于客户项目；创业版允许为多个客户交付，并可部署多个独立站点或实例。三档都禁止转售、公开分发或再上架源包。</p>
+        </details>
+        <details>
+          <summary>为什么公开仓库还收费？</summary>
+          <p>项目仓库为公开仓库，源码可被查看。你购买的是整理好的交付包、文档、明确的商用授权，以及可选的内容包与更新，省去自己整理和排错的时间；不以保密源码为卖点。</p>
+        </details>
+        <details>
+          <summary>创业版的一年更新包含什么？</summary>
+          <p>自购买起一年内可获得本产品后续版本更新，不额外收费；不承诺固定更新频率或特定新功能。更新仅限原购买者，不可转让。模板包与商用版不含后续更新。</p>
+        </details>
+        <details>
+          <summary>有客服或安装教学吗？</summary>
+          <p>提供文档、FAQ 与异步文字回复，通常 1–2 个工作日内处理（节假日顺延）。不提供一对一安装、远程协助、语音电话、即时在线客服或代运营。</p>
+        </details>
+        <details>
+          <summary>买后可以退款吗？</summary>
+          <p>数字内容可复制，文件成功交付或下载后不支持无理由退款，也不因不会使用、不会部署或没有产生收益而退款。若文件损坏、缺件、无法解压或与描述明显不符，请在购买平台规定的售后期限内通过平台订单消息提供订单号与截图，核实后补发或按平台规则处理。</p>
+        </details>
+        <details>
+          <summary>苹果和安卓手机都能看吗？</summary>
+          <p>成品面向现代手机浏览器设计，建议使用 iPhone Safari、Android Chrome 或常见内置浏览器；若遇到显示异常，可以尝试在系统浏览器中打开。</p>
         </details>
       </div>
     </section>
 
-    <section class="contact reveal" id="contact">
-      <div class="contact-copy">
+    <section class="final-cta reveal" id="buy">
+      <div class="cta-panel">
         <p class="eyebrow">ONE LAST THING</p>
-        <h2>现在，就可以做一份</h2>
-        <p>加微信，发我“送给谁 + 想说的话”，剩下的我来。圣诞前单量有限，建议提前一天。</p>
-        <div class="wechat-line">
-          <span class="wechat-label">微信</span>
-          <code class="wechat-id">【替换为你的微信】</code>
-          <button class="copy" id="copy-wechat" type="button">复制</button>
+        <h2>准备好送出一棵会发光的树了吗？</h2>
+        <p>数字商品 · 平台自动发货 · 文档交付。按用途选择模板包、商用版或创业版。</p>
+        <div class="cta-actions">
+          <a class="btn" href="【替换为商品链接】">前往平台购买</a>
+          <a class="btn btn-ghost" href="../builder/" data-builder-link>先体验生成器</a>
         </div>
-        <p class="contact-tip" id="copy-tip" role="status" aria-live="polite"></p>
-        <p class="contact-alt"><a href="../builder/">想自己填？获取生成链接 →</a></p>
-      </div>
-      <div class="qr-wrap">
-        <div class="qr-box" aria-label="微信二维码占位">
-          <span>微信二维码</span>
-          <small>放到 assets/wechat-qr.png</small>
-        </div>
-        <p>扫码加微信 · 备注“圣诞树”</p>
+        <p class="cta-meta">购买前请阅读上方“购买须知”与 FAQ；支持范围为文档 + FAQ + 异步回复。</p>
       </div>
     </section>
   </main>
 
   <footer class="site-foot">
-    <p>© 2026 圣诞树礼物定制 · 微信：【替换为你的微信】</p>
-    <p>照片仅用于制作与部署，交付后 7 天内删除 · 不接违法、侵权内容</p>
+    <p>© 2026 圣诞树网页 · 数字商品自动发货</p>
+    <p>公开仓库 · 不卖保密源码 · 不承诺收益 · 买家自助部署</p>
   </footer>
 
   <script>
-    const copyBtn = document.querySelector('#copy-wechat');
-    const copyTip = document.querySelector('#copy-tip');
-    copyBtn?.addEventListener('click', async () => {
-      const text = document.querySelector('.wechat-id')?.textContent?.trim() || '';
-      try {
-        await navigator.clipboard.writeText(text);
-        copyTip.textContent = '已复制，去微信搜索添加吧。';
-      } catch {
-        copyTip.textContent = `复制失败，请手动搜索：${text}`;
-      }
-      setTimeout(() => { copyTip.textContent = ''; }, 3200);
+    const builderBase = location.pathname.includes('/landing/') ? '../builder/' : './builder/';
+    document.querySelectorAll('[data-builder-link]').forEach((link) => {
+      link.setAttribute('href', builderBase);
     });
 
     const items = document.querySelectorAll('.reveal');
