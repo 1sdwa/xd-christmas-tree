@@ -237,17 +237,14 @@ powershell -ExecutionPolicy Bypass -File scripts\deploy-sites.ps1 -Zip
 - 上线后核对：`/`、`/builder/`、`/g/<slug>/`（可选）三个地址。
 - 数字产品不需要卖家部署；买家自行部署或直接打开 Starter 单文件。
 
-## 7. 当前基线（2026-12-14，工作区待提交）
+## 7. 当前基线（2026-12-14，已提交并部署）
 
-- **HEAD**：`be1a43e`（`Add 5.20 payment gate to gift builder`）。
-- **工作区状态**：最终产品包已重建并完成独立复验，但尚未 commit/push，无新提交 SHA。
-  待提交内容包括：
-  `product/**`、`sales/**`、`marketing/product/**`、`qa/product-report.md`、
-  `scripts/build-product.mjs`、`scripts/product-acceptance.mjs`、`scripts/test-product.mjs`、
-  `builder/index.html`、`landing/**`、`marketing/**`，以及文档改动
-  （`AGENTS.md`、`docs/**`、`README.md`、`交付说明.md`）。
-  `studio/`、`dist/`、`product/staging/` 是重建/临时产物，已被 git 忽略。
-  提交并推送后，更新本节的 HEAD 与部署状态。
+- **功能提交**：`059425a`（`Add three-tier digital product packages and launch materials`），
+  已推送 `origin/main`；随后仅追加一次文档基线更新，不改代码与产物。
+- **工作区状态**：干净，无待提交文件。`studio/`、`dist/`、`product/staging/` 是重建/临时产物，
+  已被 git 忽略，未入库。
+- **部署状态**：GitHub Pages `pages build and deployment` 对 `059425a` 为
+  `completed/success`（run `49321051176`，deployment `8539691629`，环境 `github-pages`）。
 - **根模板 SHA256**：`dist/single.html` = 根 `builder/template.html` =
   `2D51E9688920A7EA5C2A5050895DE3A53CE8D620F66FF62346DF111B3D16D9D9`；
   单文件 872,557 B（约 852 KB）。
@@ -275,4 +272,4 @@ powershell -ExecutionPolicy Bypass -File scripts\deploy-sites.ps1 -Zip
   `studio/` 与 `dist/studio-site.zip` 已按根 `landing/` + 根 `builder/` 重建；
   后续改根落地页必须重建 `studio/`。
 - **线上**：`https://1sdwa.github.io/xd-christmas-tree/`（根生成器 `/builder/`）。
-  工作区内容尚未上线，需提交推送后确认 GitHub Pages deployment `success`。
+  `059425a` 已上线；本次文档基线提交不改变运行时代码或三档产品包。
