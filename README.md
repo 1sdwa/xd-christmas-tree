@@ -21,14 +21,17 @@
 ```powershell
 node scripts/build-product.mjs        # 生成 dist/product/*.zip 与 build-manifest.json
 node scripts/test-product.mjs         # 产品包内部自动测试（当前记录 398/398）
-node scripts/product-acceptance.mjs   # 独立验收（当前记录 256/256 PASS）
+node scripts/product-acceptance.mjs   # 上架后最终独立验收（当前记录 297/297 PASS）
 ```
 
 - 构建产物在 `dist/product/`，已随 `dist/` 忽略，**不入库**；上架只上传三档 ZIP。
-- 上架材料在 `sales/`（产品页、面包多/Gumroad 文案、上架清单、FAQ），产品营销内容在
+- 上架材料在 `sales/`（产品页、砖块儿（面包多 2.0）/Gumroad 文案、上架清单、FAQ），产品营销内容在
   `marketing/product/`，独立验收报告见 `qa/product-report.md`。
-- 最终验收（2026-12-14）：内部测试 398/398、独立验收 256/256 PASS（0 FAIL，P0/P1=0），
-  三档商品包达到可上架标准。
+- 上架状态（2026-12-15）：三档商品已在砖块儿上线，均为 **在线 / 审核通过**；公开店铺主页已上线，
+  支付宝收款绑定完成；`sales/产品页.html` 与根 `landing/index.html` 已回填真实链接，
+  `studio/` 已重建，买家模板 4 个占位符仍保留。
+- 最终验收（2026-12-15 上架后复验）：内部测试 398/398、独立验收 297/297 PASS
+  （0 FAIL，P0/P1=0），三档商品可继续在线销售。
 - 生成器只导出单文件 HTML，**不会自动生成链接、自动托管或自动发布**；买家自行部署或发给收礼人。
 - 生成器配置中的 `5.20` 只是内置支付展示层的默认体验价，不是商品档位价格；
   支付层只做展示与人工确认，不验证到账。
@@ -101,7 +104,7 @@ powershell -ExecutionPolicy Bypass -File scripts/deploy.ps1 -RepoUrl "https://gi
 ## 工程文档
 
 - `docs/架构说明.md`：目录地图、配置契约、构建链、产品包与根生成器关系。
-- `docs/开发记录.md`：按时间倒序的变更记录、根因与验证结果。
+- `docs/开发记录.md`：按时间归档的变更记录、根因与验证结果。
 - `docs/故障排查.md`：常见故障的现象、原因、处理与检查命令。
 - `交付说明.md`：三档数字产品构建/上架、买家使用方式与可选定制代发布流程。
 - `AGENTS.md`：后续 agent 必须遵守的边界、不变量与测试矩阵。

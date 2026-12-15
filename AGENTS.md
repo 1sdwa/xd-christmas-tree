@@ -111,7 +111,7 @@ if (path.includes('/g/') || path.includes('/builder/')) return;
 - `product/source/landing-template.html` 与 `product/source/landing.css` 是 Commercial / Pro
   唯一落地页模板与样式，必须保留 `【你的品牌名】`、`【你的价格】`、`【你的联系方式】`、
   `【你的收款方式】` 四个占位符；根 `landing/index.html` / `landing/landing.css` 是卖家三档展示页
-  （含购买链接占位），不能直接打包。
+  （已回填真实商品链接与公开店铺主页），不能直接打包。
 - `scripts/build-product.mjs` 是中性化、扫描与打包的唯一入口；不得手工改包内文件。
 - 产品包内不得出现个人/凭据字符串（`小邓`、`小邓姐姐`、`1sdwa`、`小青`、`wxid_`、
   `ghp_`、`github_pat_`、`sk-`）或真实/疑似收款码图片，也不得包含
@@ -131,11 +131,14 @@ if (path.includes('/g/') || path.includes('/builder/')) return;
 
 ### 2.9 根展示页、营销内容与 studio
 
-- 根 `landing/index.html` 是三档数字产品展示页（¥39.9 / ¥129 / ¥299、平台自动发货、
-  买家自助部署），保留 4 处 `【替换为商品链接】` 与 `data-builder-link`；
-  它不进入 Commercial / Pro 产品包。
+- 根 `landing/index.html` 是三档数字产品展示页（¥39.9 / ¥129 / ¥299、平台自动发货、买家自助部署），
+  当前已回填 3 个真实商品链接 + 1 个公开店铺主页，保留 `data-builder-link`，不再保留购买链接占位符；
+  它不进入 Commercial / Pro 产品包，卖家真实链接不得带入产品包。
 - `product/source/landing-template.html` 与 `product/source/landing.css` 仍是 Commercial / Pro
   唯一包内落地页模板与样式；产品包不复制根 `landing/index.html` 或根 `landing/landing.css`。
+- `sales/产品页.html` 的 6 处 CTA 已回填砖块儿真实商品链接，不得回退为
+  `【替换为面包多商品链接】` 占位符。
+- 买家模板 `product/source/landing-template.html` 仍保留 4 个中性占位符；修改卖家展示页时不要误改它。
 - 根 `marketing/` 是卖家三档营销内容（7 天计划、短视频脚本、私信话术等）；
   只有 `marketing/product/` 六件套会同步进 Pro 包。
 - `studio/` 与 `dist/studio-site.zip` 由 `node scripts/build-studio.mjs` 从根 `landing/` +
@@ -174,7 +177,7 @@ rg -n --encoding utf-8 "5\.20|69\.9|¥\s*99|加微信|专属链接|24\s*小时|2
 | `node scripts/build-studio.mjs` | 根展示站 `studio/` + `dist/studio-site.zip`（根 landing + 根 builder） |
 | `node scripts/build-product.mjs` | 三档产品组装、扫描、ZIP 与 manifest |
 | `node scripts/test-product.mjs` | 产品包内部测试（当前记录 398/398） |
-| `node scripts/product-acceptance.mjs` | 独立验收（当前记录 256/256，0 FAIL，P0/P1=0） |
+| `node scripts/product-acceptance.mjs` | 上架后最终独立验收（当前记录 297/297 PASS，0 FAIL，P0/P1=0） |
 
 - Node 优先使用 `D:\chatGPT\Github\.runtime\node-v22.21.0-win-x64\node.exe`。
 - headless 测试可用 `?quality=low` 提速；真机仍需覆盖 iPhone Safari、微信内置浏览器、保存贺卡。
@@ -220,7 +223,7 @@ node scripts/product-acceptance.mjs
 - 根 `landing/` 与 `marketing/` 不进入三档 ZIP；改根 `landing/` 后运行
   `node scripts/build-studio.mjs` 重建 `studio/` 与 `dist/studio-site.zip`。
 - 上架材料：`sales/上架清单.md`、`sales/面包多上架文案.md`、`sales/Gumroad-listing-en.md`、
-  `sales/自动回复与FAQ.md`、`sales/产品页.html`（6 处 CTA 占位符）、
+  `sales/自动回复与FAQ.md`、`sales/产品页.html`（6 处 CTA 已回填砖块儿真实商品链接）、
   `marketing/product/`、`qa/product-report.md`。
 - 销售价格、自动回复、营销文案必须统一为 `39.9 / 129 / 299`。
 
@@ -237,14 +240,25 @@ powershell -ExecutionPolicy Bypass -File scripts\deploy-sites.ps1 -Zip
 - 上线后核对：`/`、`/builder/`、`/g/<slug>/`（可选）三个地址。
 - 数字产品不需要卖家部署；买家自行部署或直接打开 Starter 单文件。
 
-## 7. 当前基线（2026-12-14，已提交并部署）
+## 7. 当前基线（2026-12-15，已上架，工作区待提交）
 
-- **功能提交**：`059425a`（`Add three-tier digital product packages and launch materials`），
-  已推送 `origin/main`；随后仅追加一次文档基线更新，不改代码与产物。
-- **工作区状态**：干净，无待提交文件。`studio/`、`dist/`、`product/staging/` 是重建/临时产物，
-  已被 git 忽略，未入库。
-- **部署状态**：GitHub Pages `pages build and deployment` 对 `059425a` 为
-  `completed/success`（run `49321051176`，deployment `8539691629`，环境 `github-pages`）。
+- **HEAD**：`084e06b`（`Document release baseline and deployment status`）；功能提交
+  `059425a`（`Add three-tier digital product packages and launch materials`）已推送 `origin/main`。
+- **工作区状态**：存在未提交的上架后更新，尚无新提交 SHA。待提交内容包括：
+  `landing/index.html`、`sales/**`、`qa/product-report.md`、`scripts/product-acceptance.mjs`、
+  `docs/**` 以及 `sales/` 下新增封面/执行单；`sales/**` 由发布线清理，文档线不修改。
+  `studio/`、`dist/`、`product/staging/` 为重建/临时产物，已被 git 忽略，未入库。
+- **部署状态**：GitHub Pages `pages build and deployment` 对功能提交 `059425a` 为
+  `completed/success`（run `49321051176`，deployment `8539691629`，环境 `github-pages`）；
+  当前工作区上架后更新尚未提交/部署。
+- **上架状态（2026-12-15）**：三档商品已在砖块儿（面包多 2.0）上架，均为**在线 / 审核通过**，
+  交付文件均为“当前可用”；公开店铺主页已上线并展示 3 件作品（入口见
+  `sales/砖块儿上架执行单.md`）；支付宝收款绑定已完成，微信收款当前地区不支持但不影响销售。
+  不记录任何真实姓名、支付宝账号、手机号或凭据。
+- **展示与链接**：`sales/产品页.html` 的 6 处 CTA、根 `landing/index.html` 的 3 个商品链接 +
+  1 个公开店铺主页均已回填真实链接，无占位符；`studio/index.html` 已重建并与 `landing/index.html`
+  同哈希：18,632 B，`71370d34bce3624d6ed0c0f59ada79f84220af62d6b1a9a74d4fb8153ae57e86`。
+  买家模板 `product/source/landing-template.html` 的 4 个占位符仍保留。
 - **根模板 SHA256**：`dist/single.html` = 根 `builder/template.html` =
   `2D51E9688920A7EA5C2A5050895DE3A53CE8D620F66FF62346DF111B3D16D9D9`；
   单文件 872,557 B（约 852 KB）。
@@ -259,12 +273,15 @@ powershell -ExecutionPolicy Bypass -File scripts\deploy-sites.ps1 -Zip
   - Starter：256,116 B，6 文件，`b56275acb301ad8d7a7d72becb384696f9cf81c4737573304c18f34f9c55fb29`
   - Commercial：2,099,122 B，46 文件，`5e75ad0fcc1025c61483e4f1806d4d08454e1a3036264993078cd65bc553a3b3`
   - Pro：2,127,363 B，55 文件，`7c1ed7ae51249f3ffbf7da713b29f4eb571811016fcfc9c1ecb9487dae540012`
-- **最终验收结论**：三档商品包达到可上架标准；`qa/product-report.md` 记录
-  `product-acceptance` **256/256 PASS**（0 FAIL，P0=0，P1=0），
-  `test-product` **398/398**。落地页 CSS 解耦、P1 修复与包外根生成器文案修复均已复核。
+- **最终验收结论（2026-12-15 上架后复验）**：上架后最终独立验收通过，三档商品可继续在线销售；
+  `test-product` **398/398 PASS**（0 FAIL，runtimeErrors=0），
+  `product-acceptance` **297/297 PASS**（0 FAIL，P0=0，P1=0）。
+  `scripts/product-acceptance.mjs` 已同步上架后真实链接断言，报告见 `qa/product-report.md`；
+  P1/P2 保持清零，买家模板占位符未被误改。
 - **其他已记录测试结果**：根预览 21/21；根生成器 24/24；支付 25/25；历史黑盒验收 44/44。
 - **测试口径说明**：`test-product` 398/398 是三档包内自动测试；
-  `product-acceptance` 256/256 是解压后的独立验收；两者统计口径不同，不是回归。
+  `product-acceptance` 297/297 是上架后最终独立验收（上架前中间复验 256/256 仅作历史记录）；
+  两者统计口径不同，不是回归。
 - **文档主线**：`docs/运营手册.md`、`docs/客户须知.md`、`docs/发布方案.md` 已统一为
   三档数字产品（¥39.9 / ¥129 / ¥299）+ 平台自动发货 + 买家自助使用/部署；
   “定制代发布”只作为独立报价的可选附加服务单列，不属于三档 SKU。
@@ -272,4 +289,4 @@ powershell -ExecutionPolicy Bypass -File scripts\deploy-sites.ps1 -Zip
   `studio/` 与 `dist/studio-site.zip` 已按根 `landing/` + 根 `builder/` 重建；
   后续改根落地页必须重建 `studio/`。
 - **线上**：`https://1sdwa.github.io/xd-christmas-tree/`（根生成器 `/builder/`）。
-  `059425a` 已上线；本次文档基线提交不改变运行时代码或三档产品包。
+  `059425a` 已上线；`084e06b` 是发布基线文档提交；当前工作区上架后变更待提交部署。

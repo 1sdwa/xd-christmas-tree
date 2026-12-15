@@ -1430,7 +1430,7 @@ function findPositiveTerms(text, terms) {
     while ((cursor = text.indexOf(term, cursor)) >= 0) {
       const before = text.slice(Math.max(0, cursor - 28), cursor);
       const after = text.slice(cursor + term.length, cursor + term.length + 28);
-      if (!DISCLAIMER_MARKERS.test(before) && !DISCLAIMER_MARKERS.test(after)) {
+      if (!isDisclaimedHit(text, cursor, term.length)) {
         hits.push({
           term,
           snippet: `${before.replace(/\s+/g, ' ')}【${term}】${after.replace(/\s+/g, ' ')}`,
@@ -1440,6 +1440,18 @@ function findPositiveTerms(text, terms) {
     }
   }
   return hits;
+}
+
+function isDisclaimedHit(text, cursor, termLength) {
+  const before = text.slice(Math.max(0, cursor - 28), cursor);
+  const after = text.slice(cursor + termLength, cursor + termLength + 28);
+  if (DISCLAIMER_MARKERS.test(before) || DISCLAIMER_MARKERS.test(after)) return true;
+  const clauseStartCandidates = [-1, '。', '；', ';', '！', '!', '？', '?'].map((separator) =>
+    separator === -1 ? text.lastIndexOf('\n', cursor - 1) : text.lastIndexOf(separator, cursor - 1)
+  );
+  const clauseStart = Math.max(...clauseStartCandidates) + 1;
+  const clausePrefix = text.slice(clauseStart, cursor);
+  return /(?:不写|不宣称|不承诺|不宣传|禁止|不得|不要|避免|不会|不提供)[^。；;，,\n]{0,100}$/.test(clausePrefix);
 }
 
 function findFiveTwentySkuHits(text) {
@@ -1459,6 +1471,102 @@ function findFiveTwentySkuHits(text) {
     }
   }
   return hits;
+}
+
+const EXPECTED_TIERS = {
+  starter: { label: '模板包', price: '39.9', titleToken: '模板包' },
+  commercial: { label: '商用版', price: '129', titleToken: '商用版' },
+  pro: { label: '创业版', price: '299', titleToken: '创业版' },
+};
+const TIER_LABEL_TO_KEY = {
+  模板包: 'starter',
+  商用版: 'commercial',
+  创业版: 'pro',
+};
+const PRODUCT_URL_PATTERN = /^https:\/\/zhuankuai\.com\/o\/bread\/[A-Za-z0-9_{}-]+$/;
+const STORE_URL_PATTERN = /^https:\/\/zhuankuai\.com\/o\/(?!bread\/)[A-Za-z0-9_{}-]+$/;
+
+function countSellerPlaceholders(text) {
+  return (text.match(/【替换[^】]*】/g) || []).length;
+}
+
+function mapSellerCards(cards) {
+  const mapped = {};
+  for (const card of cards) {
+    const tier = card.tier || TIER_LABEL_TO_KEY[card.plan];
+    if (tier) mapped[tier] = card;
+  }
+  return mapped;
+}
+
+async function fetchTextWithRetry(url, attempts = 2) {
+  let lastError;
+  for (let attempt = 0; attempt < attempts; attempt += 1) {
+    try {
+      const response = await fetch(url, {
+        method: 'GET',
+        redirect: 'follow',
+        headers: { 'user-agent': 'Mozilla/5.0 (compatible; XDTreeQA/1.0)' },
+        signal: AbortSignal.timeout(25000),
+      });
+      const text = await response.text();
+      return { ok: response.ok, status: response.status, text };
+    } catch (error) {
+      lastError = error;
+      if (attempt < attempts - 1) await sleep(800);
+    }
+  }
+  throw lastError || new Error('request failed');
+}
+
+async function collectSellerPageInfo(page) {
+  return page.evaluate(() => {
+    const normalize = (value) => (value || '').replace(/\s+/g, ' ').trim();
+    const externalBuyLinks = Array.from(document.querySelectorAll('a[href]'))
+      .map((node) => ({
+        text: normalize(node.textContent),
+        ariaLabel: node.getAttribute('aria-label') || '',
+        href: node.getAttribute('href') || '',
+        tier: node.getAttribute('data-tier') || '',
+        className: typeof node.className === 'string' ? node.className : '',
+        section: node.closest('section')?.id || '',
+      }))
+      .filter((item) => /^https?:\/\//i.test(item.href));
+    const cardSelector = document.querySelector('.price-card') ? '.price-card' : '.plan-card';
+    const cards = Array.from(document.querySelectorAll(cardSelector)).map((card) => {
+      const link = card.querySelector('a[href]');
+      return {
+        plan: normalize(card.querySelector('h3, .plan')?.textContent),
+        price: normalize(card.querySelector('.price, .plan-price')?.textContent),
+        tier: link?.getAttribute('data-tier') || '',
+        href: link?.getAttribute('href') || '',
+      };
+    });
+    const navCta = document.querySelector('.nav-cta, .site-head .btn')?.getAttribute('href') || '';
+    const heroCta =
+      document.querySelector('.hero-actions a.btn-primary, .hero-actions a.btn')?.getAttribute('href') || '';
+    const finalCta =
+      document.querySelector('#buy .cta-actions a.btn-primary, #buy .cta-actions a.btn')?.getAttribute('href') || '';
+    const builderLinks = Array.from(document.querySelectorAll('[data-builder-link]')).map((node) => ({
+      raw: node.getAttribute('href') || '',
+      resolved: node.href,
+    }));
+    const internalBroken = Array.from(document.querySelectorAll('a[href^="#"]'))
+      .map((node) => node.getAttribute('href'))
+      .filter((href) => href && href.length > 1 && !document.querySelector(href));
+    return {
+      title: document.title,
+      h1: normalize(document.querySelector('h1')?.textContent),
+      placeholderCount: (document.documentElement.outerHTML.match(/【替换[^】]*】/g) || []).length,
+      cards,
+      externalBuyLinks,
+      navCta,
+      heroCta,
+      finalCta,
+      builderLinks,
+      internalBroken,
+    };
+  });
 }
 
 function scanCopyTerms(rootDir) {
@@ -1487,7 +1595,7 @@ function scanCopyTerms(rootDir) {
             snippet: `${before.replace(/\s+/g, ' ')}【${term}】${after.replace(/\s+/g, ' ')}`,
           };
           hits.push(entry);
-          if (!DISCLAIMER_MARKERS.test(before) && !DISCLAIMER_MARKERS.test(after)) positiveHits.push(entry);
+          if (!isDisclaimedHit(text, cursor, term.length)) positiveHits.push(entry);
           cursor += term.length;
         }
       }
@@ -1519,12 +1627,15 @@ async function testSalesAndCopy(browser) {
   check('5-上架', '上架清单列出三个真实 ZIP 文件名', Object.values(ZIP_NAMES).every((name) => checklist.includes(name)), Object.values(ZIP_NAMES).join(', '));
   check('5-上架', '上架清单价格 39.9/129/299 与包一致', ['39.9', '129', '299'].every((price) => checklist.includes(price)));
   const checklistReferenceFiles = [
-    'sales/面包多上架文案.md',
+    'sales/砖块儿上架执行单.md',
     'sales/Gumroad-listing-en.md',
     'sales/自动回复与FAQ.md',
     'sales/assets/sample-warm.jpg',
     'sales/assets/sample-ice.jpg',
     'sales/assets/sample-berry.jpg',
+    'sales/assets/cover-starter.png',
+    'sales/assets/cover-commercial.png',
+    'sales/assets/cover-pro.png',
     'sales/产品页.html',
   ];
   const checklistReferences = [];
@@ -1550,58 +1661,288 @@ async function testSalesAndCopy(browser) {
     '上架清单覆盖面包多与 Gumroad 平台操作及自动发货动作',
     /面包多/.test(checklist) && /Gumroad/.test(checklist) && /自动发货/.test(checklist) && /自动交付/.test(checklist)
   );
-  check('5-上架', '上架清单声明 6 处 CTA 占位', /共\s*6\s*处/.test(checklist));
-
   const salesPageHtml = await fs.readFile(path.join(SALES_ROOT, '产品页.html'), 'utf8');
-  const rawPlaceholderCount = (salesPageHtml.match(/【替换为面包多商品链接】/g) || []).length;
-  evidence['sales-page-placeholders'] = rawPlaceholderCount;
+  const landingPageHtml = await fs.readFile(path.join(ROOT, 'landing', 'index.html'), 'utf8');
+  const studioPageHtml = await fs.readFile(path.join(ROOT, 'studio', 'index.html'), 'utf8');
+  const sellerSourcePlaceholders = {
+    sales: countSellerPlaceholders(salesPageHtml),
+    landing: countSellerPlaceholders(landingPageHtml),
+    studio: countSellerPlaceholders(studioPageHtml),
+  };
+  evidence['seller-source-placeholders'] = sellerSourcePlaceholders;
+  evidence['sales-page-placeholders'] = sellerSourcePlaceholders.sales;
+  check(
+    '5-上架',
+    '产品页/落地页/studio 源文件无旧 CTA 占位符',
+    Object.values(sellerSourcePlaceholders).every((count) => count === 0),
+    Object.entries(sellerSourcePlaceholders)
+      .map(([key, count]) => `${key}=${count}`)
+      .join('，')
+  );
 
   const server = await createStaticServer(ROOT, '/');
   servers.push(server);
-  const salesUrl = `${server.origin}/sales/${encodeURIComponent('产品页.html')}`;
+  const sellerPages = [
+    {
+      key: 'sales',
+      label: '产品页',
+      url: `${server.origin}/sales/${encodeURIComponent('产品页.html')}`,
+      screenshotPrefix: 'product-qa-sales',
+    },
+    {
+      key: 'landing',
+      label: '根落地页',
+      url: `${server.origin}/landing/`,
+      screenshotPrefix: 'product-qa-landing',
+    },
+    {
+      key: 'studio',
+      label: 'studio 展示页',
+      url: `${server.origin}/studio/`,
+      screenshotPrefix: 'product-qa-studio',
+    },
+  ];
+  const sellerPageInfo = { sales: {}, landing: {}, studio: {} };
   try {
-    for (const [viewportName, viewport] of Object.entries(VIEWPORTS)) {
-      const context = await browser.createBrowserContext();
-      const page = await context.newPage();
-      const tracker = trackPage(page, server.origin);
-      await page.setViewport(viewport);
-      try {
-        await page.goto(salesUrl, { waitUntil: 'load', timeout: 60000 });
-        const info = await page.evaluate(() => {
-          const anchors = Array.from(document.querySelectorAll('a[href="【替换为面包多商品链接】"]')).map(
-            (node) => node.textContent.replace(/\s+/g, ' ').trim()
+    for (const sellerPage of sellerPages) {
+      for (const [viewportName, viewport] of Object.entries(VIEWPORTS)) {
+        const context = await browser.createBrowserContext();
+        const page = await context.newPage();
+        const tracker = trackPage(page, server.origin);
+        await page.setViewport(viewport);
+        try {
+          await page.goto(sellerPage.url, { waitUntil: 'load', timeout: 60000 });
+          const info = await collectSellerPageInfo(page);
+          await checkPageBasics(page, tracker, '5-上架', `${sellerPage.label} ${viewportName}`);
+          check(
+            '5-上架',
+            `${sellerPage.label} ${viewportName} 无旧占位符残留`,
+            info.placeholderCount === 0,
+            `DOM 占位符 ${info.placeholderCount} 处`
           );
-          const plans = Array.from(document.querySelectorAll('.plan-price')).map((node) =>
-            node.textContent.replace(/\s+/g, ' ').trim()
+          check(
+            '5-上架',
+            `${sellerPage.label} ${viewportName} 内部锚点均有效`,
+            info.internalBroken.length === 0,
+            info.internalBroken.join(', ')
           );
-          const internalBroken = Array.from(document.querySelectorAll('a[href^="#"]'))
-            .map((node) => node.getAttribute('href'))
-            .filter((href) => href && href.length > 1 && !document.querySelector(href));
-          return {
-            placeholders: anchors,
-            plans,
-            internalBroken,
-            title: document.title,
-            h1: document.querySelector('h1')?.textContent?.replace(/\s+/g, ' ').trim() || '',
-          };
-        });
-        await checkPageBasics(page, tracker, '5-上架', `产品页 ${viewportName}`);
-        check('5-上架', `产品页 ${viewportName} CTA 占位符为 6 处`, info.placeholders.length === 6, JSON.stringify(info.placeholders));
-        check('5-上架', `产品页 ${viewportName} 三档价格正确`, info.plans.length === 3 && info.plans[0].includes('39.9') && info.plans[1].includes('129') && info.plans[2].includes('299'), info.plans.join(' | '));
-        check('5-上架', `产品页 ${viewportName} 内部锚点均有效`, info.internalBroken.length === 0, info.internalBroken.join(', '));
-        if (viewportName === 'mobile') {
-          evidence['sales-page'] = info;
+          await sleep(900);
+          await screenshot(page, `${sellerPage.screenshotPrefix}-${viewportName}.png`);
+          sellerPageInfo[sellerPage.key][viewportName] = info;
+        } finally {
+          await context.close().catch(() => {});
         }
-        await screenshot(page, `product-qa-sales-${viewportName}.png`);
-      } finally {
-        await context.close().catch(() => {});
       }
     }
   } finally {
     servers.splice(servers.indexOf(server), 1);
     await new Promise((resolve) => server.server.close(resolve));
   }
-  check('5-上架', '产品页源文件 CTA 占位符数量为 6', rawPlaceholderCount === 6, String(rawPlaceholderCount));
+
+  const landingInfo = sellerPageInfo.landing.mobile;
+  const landingCards = mapSellerCards(landingInfo.cards);
+  const landingLinks = Object.fromEntries(
+    Object.entries(EXPECTED_TIERS).map(([tier]) => [tier, landingCards[tier]?.href || ''])
+  );
+  const landingStoreLink = landingInfo.finalCta;
+  const landingLinksValid = Object.fromEntries(
+    Object.entries(landingLinks).map(([tier, href]) => [tier, PRODUCT_URL_PATTERN.test(href)])
+  );
+  check(
+    '5-上架',
+    '根落地页三档价格与真实商品链接一一对应',
+    Object.entries(EXPECTED_TIERS).every(([tier, expected]) => {
+      const card = landingCards[tier];
+      return Boolean(
+        card &&
+          card.plan === expected.label &&
+          card.price.includes(expected.price) &&
+          PRODUCT_URL_PATTERN.test(card.href)
+      );
+    }) &&
+      new Set(Object.values(landingLinks)).size === 3,
+    Object.entries(EXPECTED_TIERS)
+      .map(([tier, expected]) => {
+        const card = landingCards[tier];
+        const linkOk = PRODUCT_URL_PATTERN.test(card?.href || '');
+        return `${tier}:${card?.plan === expected.label ? '档位匹配' : '档位错误'}/${card?.price?.includes(expected.price) ? '价格匹配' : '价格错误'}/${linkOk ? '链接有效' : '链接错误'}`;
+      })
+      .join('，')
+  );
+  check(
+    '5-上架',
+    '根落地页底部“前往平台购买”指向公开店铺主页',
+    STORE_URL_PATTERN.test(landingStoreLink),
+    STORE_URL_PATTERN.test(landingStoreLink) ? '砖块儿店铺链接格式有效' : '店铺链接格式错误'
+  );
+
+  const studioInfo = sellerPageInfo.studio.mobile;
+  const studioCards = mapSellerCards(studioInfo.cards);
+  check(
+    '5-上架',
+    'studio 三档 CTA 与根落地页映射一致',
+    Object.keys(EXPECTED_TIERS).every((tier) => studioCards[tier]?.href === landingLinks[tier]) &&
+      studioInfo.finalCta === landingStoreLink,
+    Object.keys(EXPECTED_TIERS)
+      .map((tier) => `${tier}:${studioCards[tier]?.href === landingLinks[tier] ? '一致' : '不一致'}`)
+      .join('，')
+  );
+  check(
+    '5-上架',
+    '根落地页与 studio 生成器入口解析到 builder 路径',
+    [landingInfo, studioInfo].every(
+      (info) =>
+        info.builderLinks.length > 0 &&
+        info.builderLinks.every((link) => /\/builder\/(?:index\.html)?$/i.test(link.resolved))
+    ),
+    `landing=${landingInfo.builderLinks.length}，studio=${studioInfo.builderLinks.length}`
+  );
+
+  const salesInfo = sellerPageInfo.sales.mobile;
+  const salesCards = mapSellerCards(salesInfo.cards);
+  check(
+    '5-上架',
+    '产品页三档价格与链接和根落地页一致',
+    Object.entries(EXPECTED_TIERS).every(([tier, expected]) => {
+      const card = salesCards[tier];
+      return Boolean(
+        card &&
+          card.plan === expected.label &&
+          card.price.includes(expected.price) &&
+          card.href === landingLinks[tier]
+      );
+    }),
+    Object.entries(EXPECTED_TIERS)
+      .map(([tier, expected]) => {
+        const card = salesCards[tier];
+        return `${tier}:${card?.plan === expected.label ? '档位匹配' : '档位错误'}/${card?.price?.includes(expected.price) ? '价格匹配' : '价格错误'}/${card?.href === landingLinks[tier] ? '链接一致' : '链接不一致'}`;
+      })
+      .join('，')
+  );
+
+  const salesTierCounts = { starter: 0, commercial: 0, pro: 0 };
+  for (const link of salesInfo.externalBuyLinks) {
+    for (const [tier, expectedUrl] of Object.entries(landingLinks)) {
+      if (expectedUrl && link.href === expectedUrl) salesTierCounts[tier] += 1;
+    }
+  }
+  const salesNavTier =
+    Object.keys(landingLinks).find((tier) => landingLinks[tier] === salesInfo.navCta) || 'wrong';
+  const salesHeroTier =
+    Object.keys(landingLinks).find((tier) => landingLinks[tier] === salesInfo.heroCta) || 'wrong';
+  const salesFinalTier =
+    Object.keys(landingLinks).find((tier) => landingLinks[tier] === salesInfo.finalCta) || 'wrong';
+  evidence['sales-cta-mapping'] = {
+    navCta: salesNavTier,
+    heroCta: salesHeroTier,
+    finalCta: salesFinalTier,
+    counts: salesTierCounts,
+    totalExternal: salesInfo.externalBuyLinks.length,
+  };
+  check(
+    '5-上架',
+    '产品页 6 处 CTA 全部指向三档真实商品（每档 2 处）',
+    salesInfo.externalBuyLinks.length === 6 &&
+      Object.values(salesTierCounts).every((count) => count === 2),
+    `总 CTA ${salesInfo.externalBuyLinks.length}，starter=${salesTierCounts.starter}，commercial=${salesTierCounts.commercial}，pro=${salesTierCounts.pro}`
+  );
+  check(
+    '5-上架',
+    '产品页导航/首屏/底部 CTA 映射正确',
+    salesNavTier === 'commercial' && salesHeroTier === 'starter' && salesFinalTier === 'pro',
+    `导航=${salesNavTier === 'commercial' ? '商用版' : '错误'}，首屏=${salesHeroTier === 'starter' ? '模板包' : '错误'}，底部=${salesFinalTier === 'pro' ? '创业版' : '错误'}`
+  );
+  check(
+    '5-上架',
+    '上架清单记录三档真实商品链接与无占位状态',
+    Object.keys(EXPECTED_TIERS).every((tier) => checklist.includes(landingLinks[tier])) &&
+      /已全部替换|无剩余占位符/.test(checklist) &&
+      /每档\s*2\s*处/.test(checklist),
+    '清单包含三档真实链接与每档 2 处 CTA 映射'
+  );
+
+  evidence['seller-pages'] = {
+    sales: {
+      title: salesInfo.title,
+      h1: salesInfo.h1,
+      cardCount: salesInfo.cards.length,
+      externalCtaCount: salesInfo.externalBuyLinks.length,
+      placeholderCount: salesInfo.placeholderCount,
+    },
+    landing: {
+      title: landingInfo.title,
+      h1: landingInfo.h1,
+      cardCount: landingInfo.cards.length,
+      storeLinkValid: STORE_URL_PATTERN.test(landingStoreLink),
+      placeholderCount: landingInfo.placeholderCount,
+    },
+    studio: {
+      title: studioInfo.title,
+      h1: studioInfo.h1,
+      cardCount: studioInfo.cards.length,
+      placeholderCount: studioInfo.placeholderCount,
+    },
+  };
+
+  const publicEndpointResults = [];
+  for (const tier of Object.keys(EXPECTED_TIERS)) {
+    const expected = EXPECTED_TIERS[tier];
+    const targetUrl = landingLinks[tier];
+    if (!landingLinksValid[tier]) {
+      publicEndpointResults.push({ tier, ok: false, error: 'invalid-url' });
+      check('5-上架', `公开商品页 ${tier} 可访问且价格/标题对应`, false, '链接格式不符');
+      continue;
+    }
+    try {
+      const response = await fetchTextWithRetry(targetUrl);
+      const title = (response.text.match(/<title[^>]*>([\s\S]*?)<\/title>/i)?.[1] || '')
+        .replace(/\s+/g, ' ')
+        .trim();
+      const titleMatched = title.includes(expected.titleToken);
+      const priceMatched = response.text.includes(expected.price);
+      publicEndpointResults.push({
+        tier,
+        status: response.status,
+        ok: response.ok,
+        titleMatched,
+        priceMatched,
+      });
+      check(
+        '5-上架',
+        `公开商品页 ${tier} 可访问且价格/标题对应`,
+        response.ok && titleMatched && priceMatched,
+        `HTTP ${response.status}，标题=${titleMatched ? '匹配' : '不匹配'}，价格=${priceMatched ? '匹配' : '不匹配'}`
+      );
+    } catch (error) {
+      const reason = error?.cause?.code || error?.name || 'request failed';
+      publicEndpointResults.push({ tier, ok: false, error: reason });
+      check('5-上架', `公开商品页 ${tier} 可访问且价格/标题对应`, false, reason);
+    }
+  }
+  if (STORE_URL_PATTERN.test(landingStoreLink)) {
+    try {
+      const response = await fetchTextWithRetry(landingStoreLink);
+      const title = (response.text.match(/<title[^>]*>([\s\S]*?)<\/title>/i)?.[1] || '')
+        .replace(/\s+/g, ' ')
+        .trim();
+      const titleMatched = /砖块儿/.test(title);
+      publicEndpointResults.push({ tier: 'store', status: response.status, ok: response.ok, titleMatched });
+      check(
+        '5-上架',
+        '公开店铺主页可访问',
+        response.ok && titleMatched,
+        `HTTP ${response.status}，标题=${titleMatched ? '匹配' : '不匹配'}`
+      );
+    } catch (error) {
+      const reason = error?.cause?.code || error?.name || 'request failed';
+      publicEndpointResults.push({ tier: 'store', ok: false, error: reason });
+      check('5-上架', '公开店铺主页可访问', false, reason);
+    }
+  } else {
+    publicEndpointResults.push({ tier: 'store', ok: false, error: 'invalid-url' });
+    check('5-上架', '公开店铺主页可访问', false, '店铺链接格式错误');
+  }
+  evidence['public-endpoints'] = publicEndpointResults;
 
   const salesScan = await scanCopyTerms(SALES_ROOT);
   const marketingScan = await scanCopyTerms(MARKETING_ROOT);

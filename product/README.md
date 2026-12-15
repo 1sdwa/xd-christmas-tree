@@ -32,7 +32,7 @@ node scripts/product-acceptance.mjs
 
 测试报告写入 `dist/product/test-report.json`，截图写入 `shots/product-*.png`。
 
-### 当前基线（2026-12-14）
+### 当前基线（2026-12-15）
 
 | 档位 | ZIP | 体积 | 文件数 | 价格 |
 | --- | --- | --- | --- | --- |
@@ -41,7 +41,9 @@ node scripts/product-acceptance.mjs
 | 创业版 | `xd-tree-pro.zip` | 2077.5 KB（2,127,363 B） | 55 | ¥299 |
 
 - 端到端断言：398/398 通过；三档扫描均 `pass`。
-- 独立验收：256/256 PASS，0 FAIL，P0=0，P1=0；最终结论为三档商品包达到可上架标准，详见 `qa/product-report.md`。
+- 上架后最终独立验收：297/297 PASS，0 FAIL，P0=0，P1=0；三档商品已在线销售，详见 `qa/product-report.md`。
+- 上架状态：三档商品均已在砖块儿（面包多 2.0）**在线 / 审核通过**，公开店铺主页已上线，
+  支付宝收款绑定完成；不记录任何真实姓名、收款账号或凭据。
 - SHA256：starter `b56275acb301ad8d7a7d72becb384696f9cf81c4737573304c18f34f9c55fb29`，commercial `5e75ad0fcc1025c61483e4f1806d4d08454e1a3036264993078cd65bc553a3b3`，pro `7c1ed7ae51249f3ffbf7da713b29f4eb571811016fcfc9c1ecb9487dae540012`。
 - 商用版 `package.json` 已声明 `esbuild` 与 `three`，买家执行 `npm install` 后可重新运行 `build-single`。
 
