@@ -240,17 +240,14 @@ powershell -ExecutionPolicy Bypass -File scripts\deploy-sites.ps1 -Zip
 - 上线后核对：`/`、`/builder/`、`/g/<slug>/`（可选）三个地址。
 - 数字产品不需要卖家部署；买家自行部署或直接打开 Starter 单文件。
 
-## 7. 当前基线（2026-12-15，已上架，工作区待提交）
+## 7. 当前基线（2026-12-15，已上架，已提交并部署）
 
-- **HEAD**：`084e06b`（`Document release baseline and deployment status`）；功能提交
-  `059425a`（`Add three-tier digital product packages and launch materials`）已推送 `origin/main`。
-- **工作区状态**：存在未提交的上架后更新，尚无新提交 SHA。待提交内容包括：
-  `landing/index.html`、`sales/**`、`qa/product-report.md`、`scripts/product-acceptance.mjs`、
-  `docs/**` 以及 `sales/` 下新增封面/执行单；`sales/**` 由发布线清理，文档线不修改。
-  `studio/`、`dist/`、`product/staging/` 为重建/临时产物，已被 git 忽略，未入库。
-- **部署状态**：GitHub Pages `pages build and deployment` 对功能提交 `059425a` 为
-  `completed/success`（run `49321051176`，deployment `8539691629`，环境 `github-pages`）；
-  当前工作区上架后更新尚未提交/部署。
+- **HEAD**：`91a0cf5`（`Publish store links and final launch status`），已推送 `origin/main`；
+  前序功能提交 `059425a`（三档数字产品）与 `084e06b`（发布基线文档）均已包含在提交历史中。
+- **工作区状态**：干净，无待提交的功能改动。`studio/`、`dist/`、`product/staging/` 为重建/临时产物，
+  已被 git 忽略，未入库。
+- **部署状态**：GitHub Pages `pages build and deployment` 对 `91a0cf5` 为
+  `completed/success`（run `49480025264`，deployment `8559250225`，环境 `github-pages`）。
 - **上架状态（2026-12-15）**：三档商品已在砖块儿（面包多 2.0）上架，均为**在线 / 审核通过**，
   交付文件均为“当前可用”；公开店铺主页已上线并展示 3 件作品（入口见
   `sales/砖块儿上架执行单.md`）；支付宝收款绑定已完成，微信收款当前地区不支持但不影响销售。
@@ -289,4 +286,4 @@ powershell -ExecutionPolicy Bypass -File scripts\deploy-sites.ps1 -Zip
   `studio/` 与 `dist/studio-site.zip` 已按根 `landing/` + 根 `builder/` 重建；
   后续改根落地页必须重建 `studio/`。
 - **线上**：`https://1sdwa.github.io/xd-christmas-tree/`（根生成器 `/builder/`）。
-  `059425a` 已上线；`084e06b` 是发布基线文档提交；当前工作区上架后变更待提交部署。
+  `91a0cf5` 已上线并部署成功；`084e06b` 为上一条发布基线文档提交。
