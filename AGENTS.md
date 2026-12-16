@@ -300,14 +300,20 @@ node scripts/product-acceptance.mjs
   `https://1sdwa.github.io/xd-christmas-tree/`
 - 两档数字产品不需要卖家部署；买家本地生成单文件，或按包内教程自行部署。
 
-## 7. 当前基线（两档改版，2026-12-16，平台两档已上线，三平台 9 条已定时，工作区待提交）
+## 7. 当前基线（两档改版，2026-12-16，两档已上线，9 条已定时，功能发布已部署）
 
-- **HEAD**：`99644b9`（`Update release baseline to 91a0cf5`）。
-- **工作区状态**：两档改版相关改动（`product/**`、`builder/**`、`js/main.js`、`landing/**`、
-  `marketing/product/**`、`sales/**`、`scripts/**`、`qa/product-report.md` 与文档）**尚未提交**；
-  当前 HEAD 仍是 `99644b9`，两档改版尚未 commit/push，也**不得声称已部署**；最终提交 SHA、
-  推送与 GitHub Pages 部署状态待发布线回填。本线不改代码、不 commit/push。
-  `dist/`、`studio/`、`shots/`、`orders/`、`product/staging/` 均不入库。
+- **功能发布提交**：`81e3685`（`81e36859a3b641c11017b7c0d576b7fc605703ea`，
+  `Launch two-tier gift product and 24-photo editor`），已推送 `origin/main`
+  （`99644b9..81e3685`）。前序 `99644b9` 仅作为历史发布基线保留。
+- **工作区状态**：功能发布时工作区干净；本次仅做发布状态文档回填并单独提交，
+  不包含业务代码或产品包改动。`dist/`、`studio/`、`shots/`、`orders/`、
+  `product/staging/` 均不入库。
+- **部署状态**：GitHub Pages run `49766030688` 为 `completed/success`，
+  `build`、`report-build-status`、`deploy` 三个 job 均 success；deployment
+  `8595528156` 状态 `success`（环境 `github-pages`，SHA `81e3685`）。
+  线上地址：`https://1sdwa.github.io/xd-christmas-tree/`（根生成器 `/builder/`）。
+  本机无法直连 `github.io`，未做本机浏览器直连验收；部署结论基于 GitHub Pages
+  run/deployment 状态与远端树 blob 校验，远端树与本地一致。
 - **在售结构（平台两档已上线）**：
   - 经典版 ¥5.2：最多 6 张照片，自动排布；无位置编辑器、不写 `angle/height`；
   - 升级版 ¥13.14：最多 24 张照片；树形位置编辑器（拖拽、左右/高低滑杆、方向键微调、自动排布）；
@@ -353,4 +359,5 @@ node scripts/product-acceptance.mjs
   `dist/promo-v2/xhs-review/` 与 2.9 纯内容规则为准；根 `marketing/` 为旧三档历史素材，
   不得用于新投放。
 - **线上**：`https://1sdwa.github.io/xd-christmas-tree/`（根生成器 `/builder/`）。
-  线上仍为上一提交部署版本；当前两档改版尚未提交、推送，GitHub Pages 最终部署状态待发布线回填。
+  线上对应功能发布 `81e3685`，GitHub Pages run `49766030688` 与 deployment
+  `8595528156` 均为 `success`；本机无法直连 `github.io`，未做本机浏览器直连验收。

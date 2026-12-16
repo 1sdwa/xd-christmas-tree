@@ -30,7 +30,8 @@ node scripts/product-acceptance.mjs   # 独立验收（当前记录 127/127 PASS
 
 - 构建产物在 `dist/product/`，已随 `dist/` 忽略，**不入库**；上架只上传 `xd-tree-classic.zip` 与 `xd-tree-upgrade.zip`。ZIP 大小、文件数与 SHA256 以 `dist/product/build-manifest.json` 为准。
 - 上架材料在 `sales/`（产品页、砖块儿（面包多 2.0）/Gumroad 文案、上架清单、FAQ、两档封面），推广文案在 `marketing/product/`，独立验收报告见 `qa/product-report.md`。
-- 当前状态（2026-12-16）：砖块儿 `91465` 经典版 ¥5.2、`91466` 升级版 ¥13.14 均已在线、审核通过，`91467` 已下架；支付宝已绑定。三平台 9 条均已定时并核对：抖音 12-16 20:00 / 12-17 19:30 / 12-18 12:30；快手 12-16 20:30 / 12-17 20:00 / 12-18 13:00；小红书合规专版 12-16 21:00 / 12-17 20:30 / 12-18 13:30。旧不合规小红书笔记已删除，无重复；置顶评论待正式发布后补发。当前工作区（两档改版与文档）尚未提交、推送，线上仍为上一提交部署版本。
+- 当前状态（2026-12-16）：砖块儿 `91465` 经典版 ¥5.2、`91466` 升级版 ¥13.14 均已在线、审核通过，`91467` 已下架；支付宝已绑定。三平台 9 条均已定时并核对：抖音 12-16 20:00 / 12-17 19:30 / 12-18 12:30；快手 12-16 20:30 / 12-17 20:00 / 12-18 13:00；小红书合规专版 12-16 21:00 / 12-17 20:30 / 12-18 13:30。旧不合规小红书笔记已删除，无重复；置顶评论待正式发布后补发。
+- 功能发布 `81e3685`（`Launch two-tier gift product and 24-photo editor`）已推送 `origin/main`，GitHub Pages run `49766030688` / deployment `8595528156` 均为 `success`，线上 <https://1sdwa.github.io/xd-christmas-tree/>。本机无法直连 `github.io`，未做本机浏览器直连验收；部署结论基于 Pages 状态与远端树 blob 校验，远端树与本地一致。
 - 最终包内验收：内部测试 265/265、独立验收 127/127 PASS（0 FAIL，P0/P1=0）。
 - 根工程独立回归：`test-config` PASS（`errors=[]`，`warnings=[]`）、`test-preview` 21/21、`test-builder` 30/30、`test-payment` 25/25、`test-sw` PASS（cache `xd-tree-cache-4`，`bypassLeaks=[]`）、`build-studio` PASS；静态一致性 23/23 PASS，`git diff --check` 通过（仅 LF→CRLF 提示）。
 - 旧三档（模板包/商用版/创业版，¥39.9/¥129/¥299）已退出，不再作为当前可售商品。
