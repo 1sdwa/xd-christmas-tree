@@ -348,8 +348,8 @@ a { color: inherit; }
 
 .price-grid {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 14px;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 18px;
   align-items: stretch;
 }
 

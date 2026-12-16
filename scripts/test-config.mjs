@@ -32,6 +32,24 @@ function svgPhoto(label, from, to) {
   return `data:image/svg+xml;base64,${Buffer.from(svg).toString('base64')}`;
 }
 
+const memoryPalettes = [
+  ['#284a63', '#0a1520'],
+  ['#6b3f52', '#160a12'],
+  ['#4d5a2c', '#101408'],
+  ['#6f5a2e', '#1a1408'],
+  ['#354b6f', '#0b1320'],
+  ['#67334f', '#160b12'],
+];
+const testPhotos = Array.from({ length: 25 }, (_, index) => {
+  const [from, to] = memoryPalettes[index % memoryPalettes.length];
+  return {
+    src: svgPhoto(`MEMORY ${index + 1}`, from, to),
+    caption: index === 0 ? '第一次一起看海' : index === 1 ? '去年冬天的雪' : `第${index + 1}张`,
+    ...(index === 0 ? { angle: -72, height: 78 } : {}),
+    ...(index === 1 ? { angle: 48, height: 35 } : {}),
+  };
+});
+
 const testConfig = {
   recipient: '林小满',
   title: '献给林小满的生日树',
@@ -41,11 +59,7 @@ const testConfig = {
   fileName: '给小满的生日树',
   theme: 1,
   intro: false,
-  photos: [
-    { src: svgPhoto('MEMORY 1', '#284a63', '#0a1520'), caption: '第一次一起看海' },
-    { src: svgPhoto('MEMORY 2', '#6b3f52', '#160a12'), caption: '去年冬天的雪' },
-    { src: svgPhoto('MEMORY 3', '#4d5a2c', '#101408'), caption: '一起走过的夏天' },
-  ],
+  photos: testPhotos,
 };
 
 const indexHtml = await fs.readFile(path.join(ROOT, 'index.html'), 'utf8');
@@ -145,6 +159,15 @@ try {
     configured: window.__treeDebug?.config?.recipient,
     photos: window.__treeDebug?.photoFrames?.length ?? -1,
     meshes: window.__treeDebug?.photoMeshes?.length ?? -1,
+    firstLayout: window.__treeDebug?.photoFrames?.[0]
+      ? {
+          x: window.__treeDebug.photoFrames[0].group.position.x,
+          y: window.__treeDebug.photoFrames[0].group.position.y,
+          z: window.__treeDebug.photoFrames[0].group.position.z,
+          angle: window.__treeDebug.photoFrames[0].angle,
+          height: window.__treeDebug.photoFrames[0].height,
+        }
+      : null,
     introRemoved: !document.querySelector('#intro'),
   }));
 
@@ -154,9 +177,13 @@ try {
     const world = new debug.THREE.Vector3();
     frame.mesh.getWorldPosition(world);
     world.project(debug.camera);
+    const raycaster = new debug.THREE.Raycaster();
+    raycaster.setFromCamera(new debug.THREE.Vector2(world.x, world.y), debug.camera);
+    const hit = raycaster.intersectObjects(debug.photoMeshes, false)[0];
     return {
       x: (world.x * 0.5 + 0.5) * innerWidth,
       y: (-world.y * 0.5 + 0.5) * innerHeight,
+      expectedCaption: hit?.object?.userData?.photo?.caption || '',
     };
   });
   await page.screenshot({ path: path.join(ROOT, 'shots', 'config-tree.png') });
@@ -198,11 +225,17 @@ try {
     results.custom.h1 === testConfig.title &&
     results.custom.subtitle === testConfig.subtitle &&
     results.custom.configured === testConfig.recipient &&
-    results.custom.photos === 3 &&
-    results.custom.meshes === 3 &&
+    results.custom.photos === 24 &&
+    results.custom.meshes === 24 &&
+    Math.abs(results.custom.firstLayout.angle + 72) < 0.01 &&
+    Math.abs(results.custom.firstLayout.height - 78) < 0.01 &&
+    Math.abs(results.custom.firstLayout.x - Math.sin((-72 * Math.PI) / 180) * 2.86) < 0.01 &&
+    Math.abs(results.custom.firstLayout.y - (0.62 + 0.78 * 3.3)) < 0.01 &&
+    Math.abs(results.custom.firstLayout.z - Math.cos((-72 * Math.PI) / 180) * 2.86) < 0.01 &&
     results.custom.introRemoved &&
     results.viewer.open === true &&
-    results.viewer.caption === testConfig.photos[0].caption &&
+    Boolean(clickPoint.expectedCaption) &&
+    results.viewer.caption === clickPoint.expectedCaption &&
     results.viewer.ariaHidden === 'false' &&
     results.viewerClosed === true &&
     results.base.h1 === '献给小邓姐姐的圣诞树' &&

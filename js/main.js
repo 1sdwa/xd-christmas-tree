@@ -14,6 +14,10 @@ const css = (hex, alpha = 1) => {
 
 const MOBILE = window.matchMedia('(pointer: coarse)').matches || innerWidth < 760;
 const REDUCED = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+const PHOTO_LIMIT = 24;
+const PHOTO_RADIUS = 2.86;
+const PHOTO_MIN_Y = 0.62;
+const PHOTO_MAX_Y = 3.92;
 
 const DEFAULT_CONFIG = Object.freeze({
   recipient: '小邓姐姐',
@@ -42,6 +46,44 @@ function cleanText(value, max) {
   return typeof value === 'string' ? value.trim().slice(0, max) : '';
 }
 
+function autoPhotoPosition(index, count) {
+  if (count <= 6) {
+    const spread = count === 1 ? 0 : Math.min(2.55, 0.55 * (count - 1) + 1.1);
+    const angle = (count === 1 ? 0 : -spread / 2 + (spread * index) / (count - 1)) - 0.12;
+    const anchorY = 1.62 + (index % 2 ? 0.14 : 0) + Math.sin(index * 2.1) * 0.06;
+    return {
+      angle: clamp((angle * 180) / Math.PI, -180, 180),
+      height: clamp(((anchorY - PHOTO_MIN_Y) / (PHOTO_MAX_Y - PHOTO_MIN_Y)) * 100, 0, 100),
+    };
+  }
+
+  const tiers = count <= 12 ? 2 : 3;
+  const perRow = Math.ceil(count / tiers);
+  const row = Math.floor(index / perRow);
+  const rowCount = Math.min(perRow, count - row * perRow);
+  const rowIndex = index - row * perRow;
+  const span = count <= 12 ? 136 : 144;
+  const baseHeights = count <= 12 ? [27, 71] : [16, 50, 82];
+  const angle = rowCount === 1 ? 0 : -span / 2 + (span * rowIndex) / (rowCount - 1);
+  return {
+    angle,
+    height: clamp(baseHeights[row] + Math.sin(index * 2.1) * 1.5, 0, 100),
+  };
+}
+
+function photoWidthForCount(count) {
+  if (count <= 6) {
+    const spread = count === 1 ? 0 : Math.min(2.55, 0.55 * (count - 1) + 1.1);
+    return clamp(((PHOTO_RADIUS * spread) / Math.max(count, 1)) * 0.82, 0.78, 1.18);
+  }
+  const tiers = count <= 12 ? 2 : 3;
+  const perRow = Math.ceil(count / tiers);
+  const span = ((count <= 12 ? 136 : 144) * Math.PI) / 180;
+  const spacing = (PHOTO_RADIUS * span) / Math.max(perRow, 1);
+  const density = count <= 12 ? 0.82 : count <= 18 ? 0.5 : 0.58;
+  return clamp(spacing * density, 0.5, 1.02);
+}
+
 function configHash(input) {
   let hash = 2166136261;
   for (let i = 0; i < input.length; i += 1) {
@@ -66,10 +108,18 @@ CONFIG.intro = RAW_CONFIG.intro !== false;
 CONFIG.photos = Array.isArray(RAW_CONFIG.photos)
   ? RAW_CONFIG.photos
       .filter((item) => item && typeof item.src === 'string' && /^data:image\//i.test(item.src))
-      .slice(0, 6)
+      .slice(0, PHOTO_LIMIT)
       .map((item) => ({
         src: item.src,
         caption: cleanText(item.caption, 40),
+        angle:
+          typeof item.angle === 'number' && Number.isFinite(item.angle)
+            ? clamp(item.angle, -180, 180)
+            : null,
+        height:
+          typeof item.height === 'number' && Number.isFinite(item.height)
+            ? clamp(item.height, 0, 100)
+            : null,
       }))
   : [];
 
@@ -178,7 +228,8 @@ scene.fog = new THREE.Fog(theme.fog, 26, 64);
 
 const camera = new THREE.PerspectiveCamera(45, innerWidth / innerHeight, 0.1, 120);
 const portrait = innerWidth / innerHeight < 0.8;
-const baseRadius = portrait ? 20.6 : 18.2;
+const photoFit = CONFIG.photos.length > 12 ? 1.6 : CONFIG.photos.length > 6 ? 0.8 : 0;
+const baseRadius = (portrait ? 20.6 : 18.2) + photoFit;
 const view = {
   target: new THREE.Vector3(0, 1.18, 0),
   theta: 0.18,
@@ -1865,9 +1916,8 @@ function buildPhotoGallery() {
   if (!items.length) return;
 
   const count = items.length;
-  const spread = count === 1 ? 0 : Math.min(2.55, 0.55 * (count - 1) + 1.1);
-  const radius = 2.86;
-  const width = clamp(((radius * spread) / Math.max(count, 1)) * 0.82, 0.78, 1.18);
+  const radius = PHOTO_RADIUS;
+  const width = photoWidthForCount(count);
   const height = (width * 680) / 560;
   const lineMaterial = new THREE.LineBasicMaterial({
     color: 0xd8c39a,
@@ -1882,15 +1932,18 @@ function buildPhotoGallery() {
 
   for (let i = 0; i < count; i += 1) {
     const item = items[i];
-    const angle =
-      (count === 1 ? 0 : -spread / 2 + (spread * i) / (count - 1)) - 0.12;
-    const anchorY = 1.62 + (i % 2 ? 0.14 : 0) + Math.sin(i * 2.1) * 0.06;
+    const automatic = autoPhotoPosition(i, count);
+    const angleDeg = item.angle ?? automatic.angle;
+    const heightPct = item.height ?? automatic.height;
+    const angle = (angleDeg * Math.PI) / 180;
+    const anchorY = PHOTO_MIN_Y + (heightPct / 100) * (PHOTO_MAX_Y - PHOTO_MIN_Y);
     const x = Math.sin(angle) * radius;
     const z = Math.cos(angle) * radius;
 
     const group = new THREE.Group();
     group.position.set(x, anchorY, z);
     group.userData.photo = item;
+    group.userData.photoLayout = { angle: angleDeg, height: heightPct };
 
     const line = new THREE.Line(
       new THREE.BufferGeometry().setFromPoints([
@@ -1936,7 +1989,14 @@ function buildPhotoGallery() {
     image.src = item.src;
 
     treeGroup.add(group);
-    photoFrames.push({ group, mesh, phase: i * 1.37, item });
+    photoFrames.push({
+      group,
+      mesh,
+      phase: i * 1.37,
+      item,
+      angle: angleDeg,
+      height: heightPct,
+    });
     photoMeshes.push(mesh);
   }
 }

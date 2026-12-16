@@ -8,6 +8,25 @@ const PRODUCT_DIR = path.join(ROOT, 'product');
 const STAGING_ROOT = path.join(PRODUCT_DIR, 'staging');
 const DIST_ROOT = path.join(ROOT, 'dist', 'product');
 
+const TIERS = Object.freeze([
+  {
+    key: 'classic',
+    label: '经典版',
+    zipName: 'xd-tree-classic.zip',
+    maxPhotos: 6,
+    autoSingleRow: true,
+    layoutEditor: false,
+  },
+  {
+    key: 'upgrade',
+    label: '升级版',
+    zipName: 'xd-tree-upgrade.zip',
+    maxPhotos: 24,
+    autoSingleRow: false,
+    layoutEditor: true,
+  },
+]);
+
 const NEUTRAL_CONFIG = Object.freeze({
   recipient: '最特别的你',
   title: '献给最特别的你',
@@ -21,33 +40,14 @@ const NEUTRAL_CONFIG = Object.freeze({
 });
 
 const PAY_CONFIG = Object.freeze({
-  price: 5.2,
-  wechatQr: './assets/pay-wechat.png',
-  alipayQr: './assets/pay-alipay.png',
+  enabled: false,
+  unlocked: true,
+  price: 0,
+  wechatQr: '',
+  alipayQr: '',
   payee: '',
-  demo: true,
-  note: '虚拟内容，生成后不支持退款；支付遇到问题请联系店主',
-});
-
-const PACKAGE_JSON = Object.freeze({
-  name: 'interactive-gift-tree',
-  version: '1.0.0',
-  private: true,
-  type: 'module',
-  description: '可交互的 3D 圣诞树礼物页与客户自助生成器模板',
-  engines: {
-    node: '>=18',
-  },
-  scripts: {
-    start: 'node scripts/serve.mjs',
-    'build:single': 'node scripts/build-single.mjs',
-    'build:builder': 'node scripts/build-builder.mjs',
-    'build:studio': 'node scripts/build-studio.mjs',
-  },
-  devDependencies: {
-    esbuild: '^0.25.0',
-    three: '^0.187.0',
-  },
+  demo: false,
+  note: '',
 });
 
 const NEUTRAL_COPY_RULES = [
@@ -61,8 +61,13 @@ const NEUTRAL_COPY_RULES = [
   ['圣诞快乐，小邓。', '圣诞快乐。'],
   ['To 小邓', 'To 最特别的你'],
   ['例如：小邓', '例如：最特别的你'],
+  ['https://1sdwa.github.io/xd-christmas-tree/', ''],
+  ['1sdwa.github.io/xd-christmas-tree', ''],
+  ['1sdwa.github.io', ''],
   ['小邓姐姐', '最特别的你'],
   ['小邓', '最特别的你'],
+  ['1sdwa', ''],
+  ['小青', '最特别的你'],
 ];
 
 const PRODUCT_COPY_RULES = [
@@ -81,15 +86,30 @@ const PRODUCT_COPY_RULES = [
   ['把它发回给店主，就能生成链接。', '可自行部署或发给对方。'],
 ];
 
-const BANNED_PATTERN = /小邓|1sdwa|小青|发回给店主|生成链接|orders\/|shots\/|qa\//i;
-const DATA_URL_PATTERN = /data:[a-z0-9.+-]+\/[a-z0-9.+-]+(?:;[a-z0-9=.+-]+)*,(?:[a-z0-9+/=%._~-]+)/gi;
+const BANNED_PATTERN =
+  /小邓|1sdwa|小青|wxid_|ghp_|github_pat_|sk-[A-Za-z0-9]{12,}|发回给店主|生成链接|专属链接|自动出链接|自动托管|加微信|模板包|商用版|创业版|5\.20|39\.9|¥\s*(?:129|299)|(?:129|299)\s*元|orders\/|shots\/|qa\//i;
+const DATA_URL_PATTERN =
+  /data:[a-z0-9.+-]+\/[a-z0-9.+-]+(?:;[a-z0-9=.+-]+)*,(?:[a-z0-9+/=%._~-]+)/gi;
 const PERSONAL_HEAD_TAGS = [
   /[ \t]*<meta\b[^>]*\bproperty=["']og:url["'][^>]*>[ \t]*\r?\n?/gi,
   /[ \t]*<meta\b[^>]*\bproperty=["']og:image(?::[a-z]+)?["'][^>]*>[ \t]*\r?\n?/gi,
   /[ \t]*<meta\b[^>]*\bname=["']twitter:image(?::[a-z]+)?["'][^>]*>[ \t]*\r?\n?/gi,
   /[ \t]*<link\b[^>]*\brel=["']canonical["'][^>]*>[ \t]*\r?\n?/gi,
 ];
-
+const QR_LIKE_NAME =
+  /^(?:pay-(?:wechat|alipay)|wechat-qr|wechat|alipay|qr(?:code)?)\.(?:png|jpe?g|webp|gif)$/i;
+const FORBIDDEN_DIR_NAMES = new Set([
+  '.git',
+  'node_modules',
+  'orders',
+  'shots',
+  'qa',
+  'dist',
+  'studio',
+  'landing',
+  'marketing',
+  'sales',
+]);
 const TEXT_EXTENSIONS = new Set([
   '.html',
   '.htm',
@@ -102,10 +122,8 @@ const TEXT_EXTENSIONS = new Set([
   '.txt',
   '.svg',
   '.xml',
+  '',
 ]);
-
-const FORBIDDEN_DIR_NAMES = new Set(['.git', 'orders', 'shots', 'qa', 'dist', 'studio']);
-const QR_LIKE_NAME = /^(?:pay-(?:wechat|alipay)|wechat-qr|wechat|alipay|qr(?:code)?)\.(?:png|jpe?g|webp|gif)$/i;
 
 function assertChild(parent, target, label) {
   const relative = path.relative(parent, target);
@@ -132,6 +150,20 @@ async function copyFile(src, dest) {
   await fs.copyFile(src, dest);
 }
 
+async function copyDir(src, dest) {
+  await ensureDir(dest);
+  const entries = await fs.readdir(src, { withFileTypes: true });
+  for (const entry of entries.sort((a, b) => a.name.localeCompare(b.name))) {
+    const srcPath = path.join(src, entry.name);
+    const destPath = path.join(dest, entry.name);
+    if (entry.isDirectory()) {
+      await copyDir(srcPath, destPath);
+    } else if (entry.isFile()) {
+      await copyFile(srcPath, destPath);
+    }
+  }
+}
+
 async function listFiles(dir, prefix = '') {
   const entries = await fs.readdir(dir, { withFileTypes: true });
   const files = [];
@@ -142,7 +174,7 @@ async function listFiles(dir, prefix = '') {
       files.push(...(await listFiles(full, relative)));
     } else if (entry.isFile()) {
       const stat = await fs.stat(full);
-      files.push({ relative, size: stat.size });
+      files.push({ relative, full, size: stat.size });
     }
   }
   return files;
@@ -152,6 +184,10 @@ function isTextFile(filePath) {
   const base = path.basename(filePath);
   if (base === '.nojekyll' || base === 'LICENSE' || base === 'LICENSE.txt') return true;
   return TEXT_EXTENSIONS.has(path.extname(filePath).toLowerCase());
+}
+
+function readUtf8(filePath) {
+  return fs.readFile(filePath, 'utf8').then((text) => text.replace(/\r\n/g, '\n'));
 }
 
 function neutralizeCopy(text) {
@@ -178,83 +214,18 @@ function findBannedInText(text) {
   return sanitized.match(BANNED_PATTERN)?.[0] || '';
 }
 
+function mustReplace(text, from, to, label) {
+  if (!text.includes(from)) {
+    throw new Error(`构建替换失败（${label}）：未找到预期片段`);
+  }
+  return text.replace(from, () => to);
+}
+
 function injectGiftConfig(html, config) {
   const json = JSON.stringify(config).replace(/</g, '\\u003c');
   const tag = /<script\b[^>]*\bid=["']gift-config["'][^>]*>[\s\S]*?<\/script>/i;
   if (!tag.test(html)) throw new Error('单文件缺少 gift-config 配置入口');
   return html.replace(tag, () => `<script id="gift-config" type="application/json">${json}</script>`);
-}
-
-async function neutralizeTree(dir) {
-  const files = await listFiles(dir);
-  for (const file of files) {
-    if (!isTextFile(file.relative)) continue;
-    const full = path.join(dir, file.relative);
-    const original = await fs.readFile(full, 'utf8');
-    let next = original;
-    if (file.relative === 'index.html') next = stripPersonalHeadTags(next);
-    next = neutralizeCopy(next);
-    if (next !== original) await fs.writeFile(full, next, 'utf8');
-  }
-}
-
-async function sanitizeMarketingCopy(dir) {
-  if (!(await exists(dir))) return;
-  const files = await listFiles(dir);
-  for (const file of files) {
-    if (!isTextFile(file.relative)) continue;
-    const full = path.join(dir, file.relative);
-    const original = await fs.readFile(full, 'utf8');
-    let next = original;
-    next = next.replace(
-      /^[ \t]*-[ \t]*\*\*参考素材\*\*：[^\r\n]*shots\/[^\r\n]*(?:\r?\n|$)/gm,
-      '- **参考素材**：使用自己录制的无个人信息中性素材（成品、生成器或导出结果）。\n'
-    );
-    next = next.replace(
-      /可参考\s*`shots\/[^`]+`[^。\r\n]*。/g,
-      '请以实际最新界面为准，并自行录制无个人信息的中性素材。'
-    );
-    next = next.replace(/`shots\/[^`]+`/g, '中性示例截图');
-    next = next.replace(/shots\/[A-Za-z0-9._/-]+/g, '中性示例截图');
-    next = next.replaceAll('不是自动生成链接', '不是自动发布公开网址');
-    next = next.replaceAll('不会自动生成链接', '不会自动发布成公开网址');
-    next = next.replaceAll('生成链接', '发布公开网址');
-    if (next !== original) await fs.writeFile(full, next, 'utf8');
-  }
-}
-
-async function copyDir(src, dest, { exclude = () => false, rename = (name) => name } = {}) {
-  await ensureDir(dest);
-  const entries = await fs.readdir(src, { withFileTypes: true });
-  for (const entry of entries.sort((a, b) => a.name.localeCompare(b.name))) {
-    const srcPath = path.join(src, entry.name);
-    const relative = path.relative(src, srcPath).replace(/\\/g, '/');
-    if (exclude(relative, entry)) continue;
-    const destPath = path.join(dest, rename(entry.name, relative));
-    if (entry.isDirectory()) {
-      await copyDir(srcPath, destPath, { exclude, rename });
-    } else if (entry.isFile()) {
-      await copyFile(srcPath, destPath);
-    }
-  }
-}
-
-async function copyBuyerDocs(tier, destRoot) {
-  const docsDir = path.join(PRODUCT_DIR, 'docs', tier);
-  if (!(await exists(docsDir))) throw new Error(`缺少买家文档目录：${docsDir}`);
-  const files = await listFiles(docsDir);
-  for (const file of files) {
-    let target;
-    if (file.relative === 'README-买家版.md') {
-      target = path.join(destRoot, 'README-买家版.md');
-    } else if (file.relative === 'marketing-使用说明.md') {
-      target = path.join(destRoot, 'marketing', '使用说明.md');
-    } else {
-      target = path.join(destRoot, 'docs', file.relative);
-    }
-    await ensureDir(path.dirname(target));
-    await fs.copyFile(path.join(docsDir, file.relative), target);
-  }
 }
 
 async function writeText(filePath, content) {
@@ -271,6 +242,7 @@ async function runNodeScript(cwd, scriptRelativePath, label) {
     cwd,
     encoding: 'utf8',
     windowsHide: true,
+    timeout: 180000,
   });
   if (result.error) throw new Error(`${label} 启动失败：${result.error.message}`);
   if (result.status !== 0) {
@@ -305,6 +277,7 @@ async function compressZip(stagingDir, zipPath) {
     const result = spawnSync(commandName, args, {
       encoding: 'utf8',
       windowsHide: true,
+      timeout: 180000,
     });
     if (!result.error && result.status === 0 && (await exists(zipPath))) return;
     lastError = result.error?.message || result.stderr || result.stdout || `exit ${result.status}`;
@@ -315,140 +288,371 @@ async function compressZip(stagingDir, zipPath) {
   const tarResult = spawnSync('tar', ['-a', '-cf', zipPath, '-C', stagingDir, ...entries], {
     encoding: 'utf8',
     windowsHide: true,
+    timeout: 180000,
   });
   if (tarResult.error || tarResult.status !== 0) {
-    throw new Error(`压缩失败：${lastError}\n${tarResult.error?.message || tarResult.stderr || ''}`);
-  }
-}
-
-async function prepareCommercial(commercialDir) {
-  await ensureDir(commercialDir);
-
-  for (const fileName of ['index.html', 'manifest.webmanifest', 'sw.js', '.nojekyll']) {
-    await copyFile(path.join(ROOT, fileName), path.join(commercialDir, fileName));
-  }
-
-  for (const dirName of ['js', 'css', 'vendor', 'icons']) {
-    await copyDir(path.join(ROOT, dirName), path.join(commercialDir, dirName));
-  }
-
-  const builderSrc = path.join(ROOT, 'builder');
-  await copyDir(builderSrc, path.join(commercialDir, 'builder'), {
-    exclude(relative) {
-      if (relative === 'template.html') return true;
-      if (relative.startsWith('assets/') && QR_LIKE_NAME.test(path.basename(relative))) return true;
-      return false;
-    },
-  });
-  await copyFile(
-    path.join(PRODUCT_DIR, 'source', 'builder-assets-README.md'),
-    path.join(commercialDir, 'builder', 'assets', 'README.md')
-  );
-  const builderIndexPath = path.join(commercialDir, 'builder', 'index.html');
-  let builderIndexHtml = await fs.readFile(builderIndexPath, 'utf8');
-  builderIndexHtml = builderIndexHtml
-    .replace(
-      /<p class="privacy-note">[\s\S]*?<\/p>/,
-      '<p class="privacy-note">\n      所有内容只在这台设备上生成。生成后可直接下载单文件 HTML，可自行部署或发给对方。\n    </p>'
-    )
-    .replace(
-      /<p class="result-sub">[\s\S]*?<\/p>/,
-      '<p class="result-sub">文件已开始下载，可自行部署或发给对方。</p>'
+    throw new Error(
+      `压缩失败：${lastError}\n${tarResult.error?.message || tarResult.stderr || ''}`
     );
-  if (!builderIndexHtml.includes('<p class="result-sub">文件已开始下载，可自行部署或发给对方。</p>')) {
-    throw new Error('生成器结果副文案替换失败');
   }
-  await fs.writeFile(builderIndexPath, builderIndexHtml, 'utf8');
-  await writeJson(path.join(commercialDir, 'builder', 'pay.config.json'), PAY_CONFIG);
-
-  const landingSourceDir = path.join(PRODUCT_DIR, 'source');
-  const landingHtmlPath = path.join(landingSourceDir, 'landing-template.html');
-  const landingCssPath = path.join(landingSourceDir, 'landing.css');
-  if (!(await exists(landingHtmlPath))) {
-    throw new Error('缺少中性落地页模板 product/source/landing-template.html');
-  }
-  if (!(await exists(landingCssPath))) {
-    throw new Error('缺少中性落地页样式 product/source/landing.css');
-  }
-  await copyDir(path.join(ROOT, 'landing', 'assets'), path.join(commercialDir, 'landing', 'assets'), {
-    exclude(relative) {
-      return QR_LIKE_NAME.test(path.basename(relative));
-    },
-  });
-  await copyFile(landingHtmlPath, path.join(commercialDir, 'landing', 'index.html'));
-  await copyFile(landingCssPath, path.join(commercialDir, 'landing', 'landing.css'));
-
-  for (const scriptName of ['build-single.mjs', 'build-builder.mjs', 'build-studio.mjs', 'serve.mjs']) {
-    await copyFile(path.join(ROOT, 'scripts', scriptName), path.join(commercialDir, 'scripts', scriptName));
-  }
-
-  await writeJson(path.join(commercialDir, 'package.json'), PACKAGE_JSON);
-  await writeJson(path.join(commercialDir, 'studio.config.json'), {
-    wechatId: '',
-    qrImage: 'assets/wechat-qr.png',
-  });
-
-  const neutralOg = path.join(PRODUCT_DIR, 'assets', 'og.png');
-  if (!(await exists(neutralOg))) throw new Error('缺少中性分享图 product/assets/og.png');
-  await copyFile(neutralOg, path.join(commercialDir, 'assets', 'og.png'));
-
-  await neutralizeTree(commercialDir);
-  await copyBuyerDocs('commercial', commercialDir);
 }
 
-async function prepareStarter(starterDir, neutralSingleHtml) {
-  await ensureDir(starterDir);
-  const html = injectGiftConfig(neutralSingleHtml, NEUTRAL_CONFIG);
-  await writeText(path.join(starterDir, 'index.html'), html);
-  await copyBuyerDocs('starter', starterDir);
+function patchClassicRuntime(source) {
+  let result = mustReplace(
+    source,
+    'const PHOTO_LIMIT = 24;',
+    'const PHOTO_LIMIT = 6;',
+    '经典版运行时照片上限'
+  );
+  const photoMapper = `      .map((item) => ({
+        src: item.src,
+        caption: cleanText(item.caption, 40),
+        angle:
+          typeof item.angle === 'number' && Number.isFinite(item.angle)
+            ? clamp(item.angle, -180, 180)
+            : null,
+        height:
+          typeof item.height === 'number' && Number.isFinite(item.height)
+            ? clamp(item.height, 0, 100)
+            : null,
+      }))`;
+  const autoMapper = `      .map((item) => ({
+        src: item.src,
+        caption: cleanText(item.caption, 40),
+        angle: null,
+        height: null,
+      }))`;
+  result = mustReplace(result, photoMapper, autoMapper, '经典版强制自动排布');
+  return result;
 }
 
-async function preparePro(proDir, commercialDir) {
-  await copyDir(commercialDir, proDir);
-  await copyDir(path.join(ROOT, 'marketing', 'product'), path.join(proDir, 'marketing', 'product'));
-  await copyBuyerDocs('pro', proDir);
-  await sanitizeMarketingCopy(path.join(proDir, 'marketing'));
-  await neutralizeTree(proDir);
-}
+function patchBuilderJs(source, tier) {
+  let result = source;
 
-function scanBuffer(file, buffer, results) {
-  const isText = isTextFile(file);
-  const text = buffer.toString('utf8');
-  const hit = findBannedInText(text);
-  if (hit) {
-    results.banned.push({ file, term: hit });
-    return;
-  }
+  const originalPayConfig = `  const DEFAULT_PAY_CONFIG = {
+    price: 5.2,
+    wechatQr: './assets/pay-wechat.png',
+    alipayQr: './assets/pay-alipay.png',
+    payee: '',
+    demo: true,
+    note: '虚拟内容，生成后不支持退款；支付遇到问题请联系店主',
+  };`;
+  const productPayConfig = `  const DEFAULT_PAY_CONFIG = {
+    enabled: false,
+    unlocked: true,
+    price: 0,
+    wechatQr: '',
+    alipayQr: '',
+    payee: '',
+    demo: false,
+    note: '',
+  };`;
+  result = mustReplace(result, originalPayConfig, productPayConfig, '支付默认配置');
 
-  if (!isText) {
-    for (const term of ['小邓', '1sdwa', '小青']) {
-      if (
-        buffer.includes(Buffer.from(term, 'utf8')) ||
-        buffer.includes(Buffer.from(term, 'utf16le'))
-      ) {
-        results.banned.push({ file, term });
-        return;
-      }
+  const payMergeAnchor = `    merged.demo = merged.demo === true;
+    merged.wechatQr = typeof merged.wechatQr === 'string' ? merged.wechatQr : '';`;
+  const payMergeReplacement = `    merged.demo = merged.demo === true;
+    merged.enabled = merged.enabled !== false;
+    merged.unlocked = merged.unlocked === true;
+    merged.wechatQr = typeof merged.wechatQr === 'string' ? merged.wechatQr : '';`;
+  result = mustReplace(result, payMergeAnchor, payMergeReplacement, '支付开关字段');
+
+  const originalApply = `    state.payConfig = merged;
+    const amount = priceText(merged.price);
+    els.generateLabel.textContent = \`\${amount} 生成圣诞树\`;
+    els.priceNodes.forEach((node) => {
+      node.textContent = amount;
+    });
+    els.payNote.textContent = merged.note;
+    els.payNoteConfirm.textContent = merged.note;`;
+  const productApply = `    state.payConfig = merged;
+    const payActive = merged.enabled !== false && merged.unlocked !== true;
+    const amount = priceText(merged.price);
+    els.generateLabel.textContent = payActive ? \`\${amount} 生成圣诞树\` : '生成圣诞树';
+    els.priceNodes.forEach((node) => {
+      node.textContent = payActive ? amount : '';
+    });
+    els.payNote.textContent = merged.note || '';
+    els.payNoteConfirm.textContent = merged.note || '';`;
+  result = mustReplace(result, originalApply, productApply, '生成按钮价格展示');
+
+  const originalLoadPay = `  async function loadPayConfig() {
+    applyPayConfig(DEFAULT_PAY_CONFIG);
+    try {
+      const response = await fetch(PAY_CONFIG_URL, { cache: 'no-store' });
+      if (!response.ok) throw new Error(\`HTTP \${response.status}\`);
+      const config = await response.json();
+      applyPayConfig(config);
+    } catch (error) {
+      /* 支付配置加载失败时保留默认演示配置，页面仍可测试 */
     }
+  }`;
+  const productLoadPay = `  async function loadPayConfig() {
+    applyPayConfig(DEFAULT_PAY_CONFIG);
+    if (location.protocol === 'file:') {
+      const embedded = document.querySelector('#gift-pay-config');
+      if (embedded) {
+        try {
+          applyPayConfig(JSON.parse(embedded.textContent || '{}'));
+        } catch (error) {
+          /* 内置配置解析失败时保持默认关闭 */
+        }
+      }
+      return;
+    }
+    try {
+      const response = await fetch(PAY_CONFIG_URL, { cache: 'no-store' });
+      if (!response.ok) throw new Error(\`HTTP \${response.status}\`);
+      const config = await response.json();
+      applyPayConfig(config);
+    } catch (error) {
+      /* 支付配置加载失败时保持默认关闭，页面仍可使用 */
+    }
+  }`;
+  result = mustReplace(result, originalLoadPay, productLoadPay, '离线支付配置加载');
+
+  const templateAnchor = '  async function loadTemplate() {';
+  const templateHelper = `  function readEmbeddedGiftTemplate() {
+    const node = document.querySelector('#gift-template');
+    if (!node) return '';
+    try {
+      const parsed = JSON.parse(node.textContent || '""');
+      return typeof parsed === 'string' ? parsed : '';
+    } catch (error) {
+      return '';
+    }
+  }
+
+  async function loadTemplate() {`;
+  result = mustReplace(result, templateAnchor, templateHelper, '内嵌模板读取函数');
+
+  const originalTemplateStart = `    if (state.template) return state.template;
+    if (state.templatePromise) return state.templatePromise;
+    const params = new URLSearchParams(location.search);`;
+  const productTemplateStart = `    if (state.template) return state.template;
+    if (state.templatePromise) return state.templatePromise;
+    const embedded = readEmbeddedGiftTemplate();
+    if (embedded) {
+      if (!/id=["']gift-config["']/.test(embedded)) {
+        throw new Error('模板版本不匹配：缺少配置入口');
+      }
+      state.template = embedded;
+      return embedded;
+    }
+    const params = new URLSearchParams(location.search);`;
+  result = mustReplace(result, originalTemplateStart, productTemplateStart, '内嵌模板优先加载');
+
+  result = result.replaceAll(
+    '生成器需要通过网址打开，不能直接双击本地文件',
+    '模板加载失败，请重新下载压缩包'
+  );
+
+  const originalGenerate = `    const config = buildConfig();
+    const hash = hashConfig(config);
+    if (state.paidHash && state.paidHash === hash) {
+      void runGeneration(config);
+      return;
+    }
+    openPay(config);`;
+  const productGenerate = `    const config = buildConfig();
+    const hash = hashConfig(config);
+    if (state.payConfig.enabled === false || state.payConfig.unlocked === true) {
+      void runGeneration(config);
+      return;
+    }
+    if (state.paidHash && state.paidHash === hash) {
+      void runGeneration(config);
+      return;
+    }
+    openPay(config);`;
+  result = mustReplace(result, originalGenerate, productGenerate, '默认跳过支付层');
+
+  if (tier.autoSingleRow) {
+    result = mustReplace(
+      result,
+      '  const MAX_PHOTOS = 24;',
+      '  const MAX_PHOTOS = 6;',
+      '经典版生成器照片上限'
+    );
+    const originalPhotoMap = `      photos: state.photos.map((photo) => ({
+        src: photo.src,
+        caption: photo.caption.trim(),
+        angle: Math.round(clampNumber(photo.angle, -90, 90)),
+        height: Math.round(clampNumber(photo.height, 0, 100)),
+      })),`;
+    const classicPhotoMap = `      photos: state.photos.map((photo) => ({
+        src: photo.src,
+        caption: photo.caption.trim(),
+      })),`;
+    result = mustReplace(result, originalPhotoMap, classicPhotoMap, '经典版自动单排输出');
+  }
+
+  if (/5\.20/.test(result)) {
+    throw new Error('生成器脚本仍包含 5.20 价格文案');
+  }
+  return result;
+}
+
+async function buildNeutralSingle(workDir, tier) {
+  await ensureDir(workDir);
+
+  const sourceFiles = [
+    ['index.html', 'index.html'],
+    ['js/main.js', 'js/main.js'],
+    ['css/style.css', 'css/style.css'],
+    ['icons/icon-192.png', 'icons/icon-192.png'],
+    ['scripts/build-single.mjs', 'scripts/build-single.mjs'],
+  ];
+  for (const [from, to] of sourceFiles) {
+    await copyFile(path.join(ROOT, from), path.join(workDir, to));
+  }
+
+  const htmlPath = path.join(workDir, 'index.html');
+  let html = await readUtf8(htmlPath);
+  html = stripPersonalHeadTags(html);
+  html = neutralizeCopy(html);
+  await writeText(htmlPath, html);
+
+  const scriptPath = path.join(workDir, 'js/main.js');
+  let script = await readUtf8(scriptPath);
+  script = neutralizeCopy(script);
+  if (tier.autoSingleRow) script = patchClassicRuntime(script);
+  await writeText(scriptPath, script);
+
+  await runNodeScript(workDir, path.join('scripts', 'build-single.mjs'), `${tier.key} build-single`);
+  const singlePath = path.join(workDir, 'dist', 'single.html');
+  if (!(await exists(singlePath))) throw new Error('build-single 未生成 dist/single.html');
+
+  let single = await readUtf8(singlePath);
+  single = injectGiftConfig(single, NEUTRAL_CONFIG);
+  single = stripPersonalHeadTags(single);
+  single = neutralizeCopy(single);
+  const hit = findBannedInText(single);
+  if (hit) throw new Error(`${tier.label}单文件仍包含禁用字符串：${hit}`);
+  return single;
+}
+
+async function prepareTier(tier) {
+  const tierDir = path.join(STAGING_ROOT, tier.key);
+  const workDir = path.join(STAGING_ROOT, `_work-${tier.key}`);
+  await ensureDir(tierDir);
+
+  const templateHtml = await buildNeutralSingle(workDir, tier);
+  await writeText(path.join(tierDir, 'index.html'), templateHtml);
+
+  const builderHtmlSource = neutralizeCopy(await readUtf8(path.join(ROOT, 'builder/index.html')));
+  const builderCssSource = neutralizeCopy(await readUtf8(path.join(ROOT, 'builder/builder.css')));
+  const builderJsSource = neutralizeCopy(await readUtf8(path.join(ROOT, 'builder/builder.js')));
+  const builderJs = patchBuilderJs(builderJsSource, tier).replace(/<\/script/gi, '<\\/script');
+  let builderHtml = builderHtmlSource;
+  let builderCss = builderCssSource;
+
+  if (tier.autoSingleRow) {
+    builderHtml = mustReplace(
+      builderHtml,
+      '<p>可选，最多 24 张；照片数量和树上位置都能自己安排</p>',
+      '<p>可选，最多 6 张；会自动排成一行弧形</p>',
+      '经典版照片说明'
+    );
+    builderHtml = mustReplace(
+      builderHtml,
+      '<small>最多 24 张</small>',
+      '<small>最多 6 张</small>',
+      '经典版照片按钮上限'
+    );
+    builderHtml = builderHtml.replaceAll(
+      '<h3>在树上安排位置</h3>',
+      '<h3>照片自动排布</h3>'
+    );
+    builderHtml = builderHtml.replaceAll(
+      '<p>拖动圆形缩略图调整左右和高低，也可以选中后用滑杆微调。</p>',
+      '<p>经典版会按照片数量自动排成一行弧形，无需手动调整。</p>'
+    );
+    builderCss += '\n/* 经典版：照片自动单排弧形 */\n#photo-layout { display: none !important; }\n';
+  }
+
+  if (/<\/style/i.test(builderCss)) throw new Error('生成器样式包含非法结束标签');
+  if (/<\/script/i.test(builderJs)) throw new Error('生成器脚本包含非法结束标签');
+
+  const styleTag = /<link\s+rel=["']stylesheet["']\s+href=["']\.\/builder\.css(?:\?[^"']*)?["']\s*\/?>/i;
+  if (!styleTag.test(builderHtml)) throw new Error('生成器模板未找到 builder.css 引用');
+  builderHtml = builderHtml.replace(styleTag, () => `<style>\n${builderCss}\n</style>`);
+
+  const scriptTag = /<script\s+src=["']\.\/builder\.js(?:\?[^"']*)?["']\s*><\/script>/i;
+  if (!scriptTag.test(builderHtml)) throw new Error('生成器模板未找到 builder.js 引用');
+  const payJson = JSON.stringify(PAY_CONFIG).replace(/</g, '\\u003c');
+  const templateJson = JSON.stringify(templateHtml)
+    .replace(/</g, '\\u003c')
+    .replace(/\u2028/g, '\\u2028')
+    .replace(/\u2029/g, '\\u2029');
+  const inlineScripts = [
+    `<script id="gift-pay-config" type="application/json">${payJson}</script>`,
+    `<script id="gift-template" type="application/json">${templateJson}</script>`,
+    `<script>\n${builderJs}\n</script>`,
+  ].join('\n');
+  builderHtml = builderHtml.replace(scriptTag, () => inlineScripts);
+
+  if (!builderHtml.includes('id="gift-template"')) throw new Error('离线生成器缺少内嵌模板');
+  if (!builderHtml.includes('id="gift-pay-config"')) throw new Error('离线生成器缺少内置支付开关');
+  if (/\b(?:src|href)=["']https?:\/\//i.test(builderHtml)) {
+    throw new Error('离线生成器包含外部 http(s) 资源');
+  }
+  const builderHit = findBannedInText(builderHtml);
+  if (builderHit) throw new Error(`${tier.label}离线生成器包含禁用字符串：${builderHit}`);
+
+  await writeText(path.join(tierDir, 'builder', 'index.html'), builderHtml);
+  await writeJson(path.join(tierDir, 'builder', 'pay.config.json'), PAY_CONFIG);
+
+  await copyBuyerDocs(tier.key, tierDir);
+  await fs.rm(workDir, { recursive: true, force: true });
+}
+
+async function copyBuyerDocs(tierKey, destRoot) {
+  const docsDir = path.join(PRODUCT_DIR, 'docs', tierKey);
+  if (!(await exists(docsDir))) throw new Error(`缺少买家文档目录：${docsDir}`);
+  const files = await listFiles(docsDir);
+  if (!files.length) throw new Error(`${tierKey} 买家文档为空`);
+  for (const file of files) {
+    const target =
+      file.relative === 'README-买家版.md'
+        ? path.join(destRoot, 'README-买家版.md')
+        : path.join(destRoot, 'docs', file.relative);
+    await copyFile(file.full, target);
   }
 }
 
 async function scanStaging(tier, stagingDir) {
   const files = await listFiles(stagingDir);
   const results = {
-    tier,
+    tier: tier.key,
+    label: tier.label,
     files: files.length,
     banned: [],
     forbiddenDirs: [],
     qrFiles: [],
   };
   const dirs = new Set();
+
   for (const file of files) {
     const segments = file.relative.split('/');
     for (let i = 0; i < segments.length - 1; i += 1) dirs.add(segments[i]);
     if (QR_LIKE_NAME.test(path.basename(file.relative))) results.qrFiles.push(file.relative);
-    const buffer = await fs.readFile(path.join(stagingDir, file.relative));
-    scanBuffer(file.relative, buffer, results);
+
+    const buffer = await fs.readFile(file.full);
+    if (isTextFile(file.full)) {
+      const hit = findBannedInText(buffer.toString('utf8'));
+      if (hit) results.banned.push({ file: file.relative, term: hit });
+    } else {
+      for (const term of ['小邓', '1sdwa', '小青']) {
+        if (
+          buffer.includes(Buffer.from(term, 'utf8')) ||
+          buffer.includes(Buffer.from(term, 'utf16le'))
+        ) {
+          results.banned.push({ file: file.relative, term });
+          break;
+        }
+      }
+    }
   }
 
   for (const dir of dirs) {
@@ -457,31 +661,37 @@ async function scanStaging(tier, stagingDir) {
 
   if (results.banned.length || results.forbiddenDirs.length || results.qrFiles.length) {
     const parts = [];
-    if (results.banned.length) parts.push(`禁用字符串：${JSON.stringify(results.banned.slice(0, 8))}`);
-    if (results.forbiddenDirs.length) parts.push(`禁用目录：${[...new Set(results.forbiddenDirs)].join(', ')}`);
+    if (results.banned.length) {
+      parts.push(`禁用字符串：${JSON.stringify(results.banned.slice(0, 8))}`);
+    }
+    if (results.forbiddenDirs.length) {
+      parts.push(`禁用目录：${[...new Set(results.forbiddenDirs)].join(', ')}`);
+    }
     if (results.qrFiles.length) parts.push(`疑似收款码图片：${results.qrFiles.join(', ')}`);
-    throw new Error(`${tier} 扫描未通过：${parts.join('；')}`);
+    throw new Error(`${tier.label}扫描未通过：${parts.join('；')}`);
   }
 
   return { ...results, status: 'pass' };
 }
 
-async function packageTier(tier, stagingDir, zipName) {
+async function packageTier(tier, stagingDir) {
   const files = await listFiles(stagingDir);
-  const zipPath = path.join(DIST_ROOT, zipName);
+  const zipPath = path.join(DIST_ROOT, tier.zipName);
   await compressZip(stagingDir, zipPath);
   const zipStat = await fs.stat(zipPath);
   const totalBytes = files.reduce((sum, file) => sum + file.size, 0);
   const sha256 = crypto.createHash('sha256').update(await fs.readFile(zipPath)).digest('hex');
   return {
-    tier,
-    zipName,
-    zipPath,
+    tier: tier.key,
+    label: tier.label,
+    zipName: tier.zipName,
     zipBytes: zipStat.size,
     contentBytes: totalBytes,
     fileCount: files.length,
     sha256,
-    files,
+    maxPhotos: tier.maxPhotos,
+    layoutEditor: tier.layoutEditor,
+    files: files.map(({ relative, size }) => ({ relative, size })),
   };
 }
 
@@ -491,74 +701,41 @@ async function main() {
     [DIST_ROOT, 'dist/product'],
   ]) {
     assertChild(ROOT, target, label);
-    if (label === 'product/staging') {
-      const relative = path.relative(PRODUCT_DIR, target);
-      if (!relative || relative.startsWith('..') || path.isAbsolute(relative)) {
-        throw new Error(`拒绝清理非产品目录：${target}`);
-      }
-    }
   }
+  assertChild(PRODUCT_DIR, STAGING_ROOT, 'product/staging');
 
   await fs.rm(STAGING_ROOT, { recursive: true, force: true });
   await fs.rm(DIST_ROOT, { recursive: true, force: true });
   await ensureDir(STAGING_ROOT);
   await ensureDir(DIST_ROOT);
 
-  const commercialDir = path.join(STAGING_ROOT, 'commercial');
-  const starterDir = path.join(STAGING_ROOT, 'starter');
-  const proDir = path.join(STAGING_ROOT, 'pro');
-
-  console.log('1/5 组装商用版中性源码…');
-  await prepareCommercial(commercialDir);
-
-  console.log('2/5 构建中性单文件与生成器模板…');
-  await runNodeScript(commercialDir, path.join('scripts', 'build-single.mjs'), 'build-single');
-  const neutralSinglePath = path.join(commercialDir, 'dist', 'single.html');
-  if (!(await exists(neutralSinglePath))) throw new Error('build-single 未生成 dist/single.html');
-  const neutralSingleHtml = await fs.readFile(neutralSinglePath, 'utf8');
-  if (findBannedInText(neutralSingleHtml)) {
-    throw new Error('中性单文件仍包含禁用字符串');
-  }
-
-  console.log('3/5 组装模板包与生成器模板…');
-  await prepareStarter(starterDir, neutralSingleHtml);
-  await runNodeScript(commercialDir, path.join('scripts', 'build-builder.mjs'), 'build-builder');
-
-  const commercialTemplate = await fs.readFile(path.join(commercialDir, 'builder', 'template.html'), 'utf8');
-  if (commercialTemplate !== neutralSingleHtml) {
-    throw new Error('builder/template.html 与 dist/single.html 不一致');
-  }
-  await fs.rm(path.join(commercialDir, 'dist'), { recursive: true, force: true });
-
-  console.log('4/5 组装创业版…');
-  await preparePro(proDir, commercialDir);
-
-  console.log('5/5 全文扫描并打包…');
   const scans = [];
-  for (const [tier, dir] of [
-    ['starter', starterDir],
-    ['commercial', commercialDir],
-    ['pro', proDir],
-  ]) {
-    const scan = await scanStaging(tier, dir);
-    scans.push(scan);
-    console.log(`  ${tier} 扫描通过：${scan.files} 个文件`);
-  }
-
   const products = [];
-  for (const [tier, dir, zipName] of [
-    ['starter', starterDir, 'xd-tree-starter.zip'],
-    ['commercial', commercialDir, 'xd-tree-commercial.zip'],
-    ['pro', proDir, 'xd-tree-pro.zip'],
-  ]) {
-    const result = await packageTier(tier, dir, zipName);
-    products.push(result);
+
+  for (const tier of TIERS) {
+    console.log(`\n[${tier.key}] 组装${tier.label}中性单文件与离线生成器…`);
+    await prepareTier(tier);
+    const tierDir = path.join(STAGING_ROOT, tier.key);
+    const scan = await scanStaging(tier, tierDir);
+    scans.push(scan);
+    const product = await packageTier(tier, tierDir);
+    products.push(product);
+    console.log(`  ${tier.label}扫描通过：${scan.files} 个文件`);
   }
 
   const manifest = {
     builtAt: new Date().toISOString(),
+    productLine: 'two-tier-zero-fixed-cost',
+    tiers: TIERS.map((tier) => ({
+      key: tier.key,
+      label: tier.label,
+      maxPhotos: tier.maxPhotos,
+      layoutEditor: tier.layoutEditor,
+      zipName: tier.zipName,
+    })),
     neutralConfig: NEUTRAL_CONFIG,
-    products: products.map(({ zipPath, ...rest }) => rest),
+    payConfig: PAY_CONFIG,
+    products,
     scans,
   };
   await writeJson(path.join(DIST_ROOT, 'build-manifest.json'), manifest);
@@ -567,12 +744,13 @@ async function main() {
     const mb = (product.zipBytes / 1024 / 1024).toFixed(2);
     const kb = (product.zipBytes / 1024).toFixed(1);
     console.log(`\n${product.zipName}  ${kb} KB (${mb} MB)，${product.fileCount} 个文件`);
+    console.log(`  SHA256 ${product.sha256}`);
     for (const file of product.files) {
       console.log(`  ${file.relative}  ${(file.size / 1024).toFixed(1)} KB`);
     }
   }
 
-  console.log('\n三档产品构建完成：dist/product/');
+  console.log('\n两档产品构建完成：dist/product/');
 }
 
 await main();

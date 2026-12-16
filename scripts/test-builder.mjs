@@ -48,8 +48,16 @@ async function waitForDownload(dir, timeout = 45000) {
   throw new Error('等待下载超时');
 }
 
-async function makeTestImages(page, dir) {
-  const dataUrls = await page.evaluate(() => {
+async function makeTestImages(page, dir, count = 2) {
+  const palettes = Array.from({ length: count }, (_, index) => {
+    const hue = (index * 47) % 360;
+    return [
+      `hsl(${hue} 72% 66%)`,
+      `hsl(${(hue + 28) % 360} 58% 26%)`,
+      String(index + 1).padStart(2, '0'),
+    ];
+  });
+  const dataUrls = await page.evaluate((items) => {
     const paint = (colorA, colorB, label) => {
       const canvas = document.createElement('canvas');
       canvas.width = 900;
@@ -67,8 +75,8 @@ async function makeTestImages(page, dir) {
       context.fillText(label, 450, 350);
       return canvas.toDataURL('image/png');
     };
-    return [paint('#f3c96b', '#8a4b1f', 'A'), paint('#8fd3ff', '#1f4f8a', 'B')];
-  });
+    return items.map(([colorA, colorB, label]) => paint(colorA, colorB, label));
+  }, palettes);
 
   const files = [];
   for (let index = 0; index < dataUrls.length; index += 1) {
@@ -144,7 +152,7 @@ try {
   assert(await page.$('#builder-form') !== null, '生成器页面加载');
   await page.screenshot({ path: path.join(shots, 'builder-top.png') });
 
-  const photos = await makeTestImages(page, downloadDir);
+  const photos = await makeTestImages(page, downloadDir, 24);
 
   await page.$eval(
     '#recipient',
@@ -195,13 +203,83 @@ try {
   const upload = await page.$('#photo-input');
   await upload.uploadFile(...photos);
 
-  await page.waitForFunction(() => document.querySelectorAll('.photo').length === 2, { timeout: 45000 });
-  assert(true, '两张照片压缩完成');
-  summary.checks[summary.checks.length - 1].message = '两张照片压缩完成并生成缩略图';
+  await page.waitForFunction(() => document.querySelectorAll('.photo').length === 24, { timeout: 90000 });
+  assert(true, '24 张照片压缩完成');
+  summary.checks[summary.checks.length - 1].message = '24 张照片压缩完成并生成缩略图';
+
+  const layoutState = await page.evaluate(() => ({
+    visible: !document.querySelector('#photo-layout')?.hidden,
+    pins: document.querySelectorAll('.photo-pin').length,
+    hint: document.querySelector('#photo-hint')?.textContent?.trim() || '',
+    addDisabled: document.querySelector('#photo-add')?.disabled || false,
+  }));
+  assert(layoutState.visible && layoutState.pins === 24, '照片位置编辑器显示 24 张照片');
+  assert(
+    layoutState.hint.includes('已放满 24 张') && layoutState.addDisabled,
+    '照片数量达到 24 张上限'
+  );
 
   const captions = await page.$$('.photo-caption');
   await captions[0].type('第一张');
   await captions[1].type('第二张');
+
+  await page.$eval('#photo-stage', (element) => element.scrollIntoView({ block: 'center' }));
+  const pin = await page.$('.photo-pin[data-index="0"]');
+  const pinBox = await pin.boundingBox();
+  const stageBox = await page.$eval('#photo-stage', (element) => {
+    const rect = element.getBoundingClientRect();
+    return { x: rect.x, y: rect.y, width: rect.width, height: rect.height };
+  });
+  await page.mouse.move(pinBox.x + pinBox.width / 2, pinBox.y + pinBox.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(
+    stageBox.x + stageBox.width * 0.82,
+    stageBox.y + stageBox.height * 0.22,
+    { steps: 6 }
+  );
+  await page.mouse.up();
+  const dragged = await page.evaluate(() => ({
+    angle: Number(document.querySelector('#photo-angle')?.value),
+    height: Number(document.querySelector('#photo-height')?.value),
+  }));
+  assert(dragged.angle > 25 && dragged.height > 60, '照片缩略图支持触控拖拽定位');
+
+  await page.$eval('#photo-angle', (element) => {
+    element.value = '62';
+    element.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+  await page.$eval('#photo-height', (element) => {
+    element.value = '74';
+    element.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+  const adjusted = await page.evaluate(() => ({
+    angle: Number(document.querySelector('#photo-angle')?.value),
+    height: Number(document.querySelector('#photo-height')?.value),
+    note: document.querySelector('#photo-layout-note')?.textContent || '',
+  }));
+  assert(
+    adjusted.angle === 62 && adjusted.height === 74 && adjusted.note.includes('偏右'),
+    '位置滑杆可精确调整并更新状态'
+  );
+
+  await page.click('#photo-auto-layout');
+  const autoPosition = await page.evaluate(() => ({
+    angle: Number(document.querySelector('#photo-angle')?.value),
+    height: Number(document.querySelector('#photo-height')?.value),
+  }));
+  assert(
+    autoPosition.angle !== adjusted.angle || autoPosition.height !== adjusted.height,
+    '自动排布可以恢复错落位置'
+  );
+  await page.focus('.photo-pin[data-index="0"]');
+  await page.$eval('#photo-angle', (element) => {
+    element.value = '62';
+    element.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+  await page.$eval('#photo-height', (element) => {
+    element.value = '74';
+    element.dispatchEvent(new Event('input', { bubbles: true }));
+  });
 
   await page.screenshot({ path: path.join(shots, 'builder.png') });
 
@@ -235,7 +313,7 @@ try {
   assert(config && config.title === '献给测试小邓的圣诞树', '标题写入配置');
   assert(config && config.subtitle === '这是一棵用于联调的树', '副标题写入配置');
   assert(config && config.theme === 2, '主题写入配置');
-  assert(config && config.photos && config.photos.length === 2, '两张照片写入配置');
+  assert(config && config.photos && config.photos.length === 24, '24 张照片写入配置');
   assert(
     config && config.photos && config.photos.every((photo) => photo.src.startsWith('data:image/jpeg')),
     '照片已转成 JPEG'
@@ -243,6 +321,22 @@ try {
   assert(
     config && config.photos && config.photos.some((photo) => photo.caption === '第一张'),
     '照片说明写入配置'
+  );
+  assert(
+    config &&
+      config.photos &&
+      config.photos[0]?.angle === 62 &&
+      config.photos[0]?.height === 74 &&
+      config.photos.every(
+        (photo) =>
+          Number.isFinite(photo.angle) &&
+          photo.angle >= -90 &&
+          photo.angle <= 90 &&
+          Number.isFinite(photo.height) &&
+          photo.height >= 0 &&
+          photo.height <= 100
+      ),
+    '每张照片写入自定义位置'
   );
   assert(Boolean(config && config.intro === true), '开场开关写入配置');
   assert(Boolean(config && config.fileName.includes('测试小邓')), '导出文件名包含称呼');
@@ -281,7 +375,7 @@ try {
     assert(rendered.canvas && rendered.ready, '成品页 3D 场景已就绪');
     assert(resultErrors.length === 0, '成品页无控制台错误');
     if (rendered.debugPhotos !== null) {
-      assert(rendered.debugPhotos === 2, '成品页挂载两张照片');
+      assert(rendered.debugPhotos === 24, '成品页挂载 24 张照片');
     }
     summary.errors.push(...resultErrors);
     summary.errors.push(...resultFailedUrls);

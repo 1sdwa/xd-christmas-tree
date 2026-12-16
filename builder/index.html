@@ -7,7 +7,7 @@
   <title>圣诞树生成器 · 把祝福做成一份礼物</title>
   <meta name="description" content="填写文案、选择主题、放上照片，一键生成可以旋转互动的 3D 圣诞树。" />
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%23050b14'/%3E%3Ctext x='32' y='45' font-size='36' text-anchor='middle' fill='%23f3c96b'%3E%E2%9C%A6%3C/text%3E%3C/svg%3E" />
-  <link rel="stylesheet" href="./builder.css?v=20261212" />
+  <link rel="stylesheet" href="./builder.css?v=20261215" />
 </head>
 <body data-theme="0">
   <div class="aurora" aria-hidden="true">
@@ -124,7 +124,7 @@
           <span class="step">03</span>
           <div>
             <h2>放几张照片</h2>
-            <p>可选，最多 6 张，会挂在树周围</p>
+            <p>可选，最多 24 张；照片数量和树上位置都能自己安排</p>
           </div>
         </div>
 
@@ -132,11 +132,52 @@
           <button class="photo-add" id="photo-add" type="button">
             <span aria-hidden="true">+</span>
             <b>添加照片</b>
-            <small>最多 6 张</small>
+            <small>最多 24 张</small>
           </button>
         </div>
         <input id="photo-input" type="file" accept="image/*" multiple hidden />
         <p class="hint-line" id="photo-hint">照片会在本机压缩后直接写进页面，不会上传到服务器。</p>
+
+        <div class="photo-layout" id="photo-layout" hidden>
+          <div class="photo-layout-head">
+            <div>
+              <h3>在树上安排位置</h3>
+              <p>拖动圆形缩略图调整左右和高低，也可以选中后用滑杆微调。</p>
+            </div>
+            <button class="photo-auto-btn" id="photo-auto-layout" type="button">自动排布</button>
+          </div>
+
+          <div
+            class="photo-stage"
+            id="photo-stage"
+            role="group"
+            aria-label="照片位置编辑区。拖动缩略图调整照片在树上的左右和高低位置。"
+          >
+            <span class="photo-stage-label photo-stage-top" aria-hidden="true">高</span>
+            <span class="photo-stage-label photo-stage-bottom" aria-hidden="true">低</span>
+            <div class="photo-stage-tree" aria-hidden="true"></div>
+          </div>
+
+          <div class="photo-layout-controls" id="photo-layout-controls" hidden>
+            <div class="photo-layout-current">
+              <img id="photo-layout-thumb" alt="" />
+              <div>
+                <b id="photo-layout-name">照片 1</b>
+                <small id="photo-layout-note">正面 · 中段</small>
+              </div>
+            </div>
+            <label class="photo-layout-slider">
+              <span>左右位置</span>
+              <output id="photo-angle-value" for="photo-angle">0°</output>
+              <input id="photo-angle" type="range" min="-90" max="90" step="1" value="0" />
+            </label>
+            <label class="photo-layout-slider">
+              <span>高低位置</span>
+              <output id="photo-height-value" for="photo-height">45</output>
+              <input id="photo-height" type="range" min="0" max="100" step="1" value="45" />
+            </label>
+          </div>
+        </div>
       </section>
 
       <section class="card card-compact">
@@ -274,6 +315,6 @@
   </div>
 
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
-  <script src="./builder.js?v=20261212"></script>
+  <script src="./builder.js?v=20261215"></script>
 </body>
 </html>

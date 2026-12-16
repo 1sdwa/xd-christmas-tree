@@ -1,7 +1,7 @@
 (() => {
   'use strict';
 
-  const MAX_PHOTOS = 6;
+  const MAX_PHOTOS = 24;
   const MAX_EDGE = 1400;
   const TARGET_BYTES = 350 * 1024;
   const DRAFT_KEY = ['xd', 'tree', 'builder', 'draft', 'v1'].join('-');
@@ -34,6 +34,17 @@
     photoAdd: $('#photo-add'),
     photoInput: $('#photo-input'),
     photoHint: $('#photo-hint'),
+    photoLayout: $('#photo-layout'),
+    photoAutoLayout: $('#photo-auto-layout'),
+    photoStage: $('#photo-stage'),
+    photoLayoutControls: $('#photo-layout-controls'),
+    photoLayoutThumb: $('#photo-layout-thumb'),
+    photoLayoutName: $('#photo-layout-name'),
+    photoLayoutNote: $('#photo-layout-note'),
+    photoAngle: $('#photo-angle'),
+    photoAngleValue: $('#photo-angle-value'),
+    photoHeight: $('#photo-height'),
+    photoHeightValue: $('#photo-height-value'),
     previewBtn: $('#btn-preview'),
     generateBtn: $('#btn-generate'),
     generateLabel: $('#btn-generate-label'),
@@ -72,6 +83,7 @@
     theme: 0,
     photos: [],
     photoSeq: 0,
+    selectedPhotoId: '',
     titleTouched: false,
     lastAutoTitle: '',
     busy: false,
@@ -97,6 +109,7 @@
 
   let toastTimer = 0;
   let draftTimer = 0;
+  let photoDrag = null;
 
   const headerSafe = (value) => String(value).replace(/[\\/:*?"<>|\r\n]/g, '').trim();
 
@@ -311,6 +324,163 @@
     }
   }
 
+  const clampNumber = (value, min, max) => Math.min(max, Math.max(min, value));
+
+  function autoPhotoPosition(index, count) {
+    if (count <= 6) {
+      const spread = count === 1 ? 0 : Math.min(2.55, 0.55 * (count - 1) + 1.1);
+      const angle = (count === 1 ? 0 : -spread / 2 + (spread * index) / (count - 1)) - 0.12;
+      const anchorY = 1.62 + (index % 2 ? 0.14 : 0) + Math.sin(index * 2.1) * 0.06;
+      return {
+        angle: Math.round(clampNumber((angle * 180) / Math.PI, -90, 90)),
+        height: Math.round(clampNumber(((anchorY - 0.62) / 3.3) * 100, 0, 100)),
+      };
+    }
+
+    const tiers = count <= 12 ? 2 : 3;
+    const perRow = Math.ceil(count / tiers);
+    const row = Math.floor(index / perRow);
+    const rowCount = Math.min(perRow, count - row * perRow);
+    const rowIndex = index - row * perRow;
+    const span = count <= 12 ? 136 : 144;
+    const baseHeights = count <= 12 ? [27, 71] : [16, 50, 82];
+    const angle = rowCount === 1 ? 0 : -span / 2 + (span * rowIndex) / (rowCount - 1);
+    return {
+      angle: Math.round(clampNumber(angle, -90, 90)),
+      height: Math.round(clampNumber(baseHeights[row] + Math.sin(index * 2.1) * 1.5, 0, 100)),
+    };
+  }
+
+  function applyAutoPhotoPositions(force = false) {
+    const positions = state.photos.map((_photo, index) =>
+      autoPhotoPosition(index, state.photos.length)
+    );
+    state.photos.forEach((photo, index) => {
+      if (force || !photo.manual) {
+        photo.angle = positions[index].angle;
+        photo.height = positions[index].height;
+        photo.manual = false;
+      }
+    });
+  }
+
+  function selectedPhoto() {
+    return state.photos.find((photo) => photo.id === state.selectedPhotoId) || null;
+  }
+
+  function ensureSelectedPhoto() {
+    if (!selectedPhoto()) {
+      state.selectedPhotoId = state.photos[0]?.id || '';
+    }
+    return selectedPhoto();
+  }
+
+  function angleLabel(angle) {
+    if (angle === 0) return '正面';
+    return angle < 0 ? `偏左 ${Math.abs(angle)}°` : `偏右 ${angle}°`;
+  }
+
+  function heightLabel(height) {
+    if (height < 34) return `低段 ${height}`;
+    if (height > 67) return `高段 ${height}`;
+    return `中段 ${height}`;
+  }
+
+  function positionNote(photo) {
+    return `${angleLabel(photo.angle)} · ${heightLabel(photo.height)}`;
+  }
+
+  function updatePhotoPin(pin) {
+    const photo = state.photos.find((item) => item.id === pin.dataset.photoId);
+    if (!photo) return;
+    const index = state.photos.indexOf(photo);
+    pin.style.left = `${8 + ((clampNumber(photo.angle, -90, 90) + 90) / 180) * 84}%`;
+    pin.style.top = `${9 + (1 - clampNumber(photo.height, 0, 100) / 100) * 82}%`;
+    pin.classList.toggle('is-selected', photo.id === state.selectedPhotoId);
+    pin.setAttribute('aria-pressed', String(photo.id === state.selectedPhotoId));
+    pin.setAttribute(
+      'aria-label',
+      `第 ${index + 1} 张照片，${positionNote(photo)}。拖动调整，方向键微调`
+    );
+    pin.title = `照片 ${index + 1} · ${positionNote(photo)}`;
+  }
+
+  function updatePhotoLayoutPins() {
+    els.photoStage.querySelectorAll('.photo-pin').forEach(updatePhotoPin);
+  }
+
+  function updatePhotoLayoutControls() {
+    const photo = ensureSelectedPhoto();
+    if (!photo) {
+      els.photoLayoutControls.hidden = true;
+      return;
+    }
+    const index = state.photos.indexOf(photo);
+    els.photoLayoutControls.hidden = false;
+    els.photoLayoutThumb.src = photo.src;
+    els.photoLayoutThumb.alt = `照片 ${index + 1}`;
+    els.photoLayoutName.textContent = `照片 ${index + 1}`;
+    els.photoLayoutNote.textContent = positionNote(photo);
+    els.photoAngle.value = String(photo.angle);
+    els.photoAngleValue.textContent = angleLabel(photo.angle);
+    els.photoHeight.value = String(photo.height);
+    els.photoHeightValue.textContent = heightLabel(photo.height);
+  }
+
+  function renderPhotoLayout() {
+    const hasPhotos = state.photos.length > 0;
+    els.photoLayout.hidden = !hasPhotos;
+    els.photoStage.classList.toggle('is-dense', state.photos.length > 6);
+    els.photoStage.classList.toggle('is-very-dense', state.photos.length > 12);
+    els.photoStage.querySelectorAll('.photo-pin').forEach((pin) => pin.remove());
+    if (!hasPhotos) {
+      state.selectedPhotoId = '';
+      els.photoLayoutControls.hidden = true;
+      return;
+    }
+
+    ensureSelectedPhoto();
+    const fragment = document.createDocumentFragment();
+    state.photos.forEach((photo, index) => {
+      const pin = document.createElement('button');
+      pin.type = 'button';
+      pin.className = 'photo-pin';
+      pin.dataset.photoId = photo.id;
+      pin.dataset.index = String(index);
+
+      const image = document.createElement('img');
+      image.src = photo.src;
+      image.alt = '';
+      image.draggable = false;
+      const number = document.createElement('span');
+      number.textContent = String(index + 1);
+      pin.append(image, number);
+      updatePhotoPin(pin);
+      fragment.appendChild(pin);
+    });
+    els.photoStage.appendChild(fragment);
+    els.photoLayoutControls.hidden = false;
+    updatePhotoLayoutControls();
+  }
+
+  function selectPhoto(photoId) {
+    if (!state.photos.some((photo) => photo.id === photoId)) return;
+    state.selectedPhotoId = photoId;
+    updatePhotoLayoutPins();
+    updatePhotoLayoutControls();
+  }
+
+  function setPhotoPosition(photoId, angle, height, { manual = true } = {}) {
+    const photo = state.photos.find((item) => item.id === photoId);
+    if (!photo) return;
+    photo.angle = Math.round(clampNumber(Number(angle), -90, 90));
+    photo.height = Math.round(clampNumber(Number(height), 0, 100));
+    if (manual) photo.manual = true;
+    state.selectedPhotoId = photo.id;
+    updatePhotoLayoutPins();
+    updatePhotoLayoutControls();
+  }
+
   function photoTile(photo, index) {
     const node = document.createElement('div');
     node.className = 'photo';
@@ -386,6 +556,7 @@
     fragment.appendChild(els.photoAdd);
     els.photoGrid.replaceChildren(fragment);
     updatePhotoHint();
+    renderPhotoLayout();
   }
 
   async function addFiles(fileList) {
@@ -412,7 +583,12 @@
           id: `photo-${(state.photoSeq += 1)}`,
           src,
           caption: '',
+          angle: 0,
+          height: 45,
+          manual: false,
         });
+        state.selectedPhotoId = state.photos[state.photos.length - 1].id;
+        applyAutoPhotoPositions();
         renderPhotos();
       } catch (error) {
         failed += 1;
@@ -441,6 +617,8 @@
       photos: state.photos.map((photo) => ({
         src: photo.src,
         caption: photo.caption.trim(),
+        angle: Math.round(clampNumber(photo.angle, -90, 90)),
+        height: Math.round(clampNumber(photo.height, 0, 100)),
       })),
     };
   }
@@ -928,6 +1106,7 @@
     els.form.reset();
     state.photos = [];
     state.photoSeq = 0;
+    state.selectedPhotoId = '';
     state.titleTouched = false;
     state.lastAutoTitle = '';
     renderPhotos();
@@ -978,17 +1157,25 @@
       const index = Number(tile.dataset.index);
       const action = button.dataset.action;
       if (action === 'remove') {
+        const removedId = state.photos[index]?.id;
         state.photos.splice(index, 1);
+        if (state.selectedPhotoId === removedId) {
+          state.selectedPhotoId =
+            state.photos[index]?.id || state.photos[index - 1]?.id || '';
+        }
+        applyAutoPhotoPositions();
         renderPhotos();
         return;
       }
       if (action === 'left' && index > 0) {
         [state.photos[index - 1], state.photos[index]] = [state.photos[index], state.photos[index - 1]];
+        applyAutoPhotoPositions();
         renderPhotos();
         return;
       }
       if (action === 'right' && index < state.photos.length - 1) {
         [state.photos[index + 1], state.photos[index]] = [state.photos[index], state.photos[index + 1]];
+        applyAutoPhotoPositions();
         renderPhotos();
       }
     });
@@ -1000,6 +1187,99 @@
       if (!tile) return;
       const index = Number(tile.dataset.index);
       if (state.photos[index]) state.photos[index].caption = input.value;
+    });
+
+    els.photoAutoLayout.addEventListener('click', () => {
+      applyAutoPhotoPositions(true);
+      renderPhotos();
+      toast('已按照片数量自动错落排布');
+    });
+
+    els.photoStage.addEventListener('focusin', (event) => {
+      const pin = event.target.closest('.photo-pin');
+      if (pin) selectPhoto(pin.dataset.photoId);
+    });
+
+    els.photoStage.addEventListener('pointerdown', (event) => {
+      const pin = event.target.closest('.photo-pin');
+      if (!pin || (event.pointerType === 'mouse' && event.button !== 0)) return;
+      selectPhoto(pin.dataset.photoId);
+      const rect = pin.getBoundingClientRect();
+      photoDrag = {
+        photoId: pin.dataset.photoId,
+        pointerId: event.pointerId,
+        offsetX: event.clientX - (rect.left + rect.width / 2),
+        offsetY: event.clientY - (rect.top + rect.height / 2),
+      };
+      try {
+        pin.setPointerCapture(event.pointerId);
+      } catch (error) {
+        /* 某些内置浏览器不支持 pointer capture，继续用当前事件坐标拖动 */
+      }
+      event.preventDefault();
+    });
+
+    els.photoStage.addEventListener('pointermove', (event) => {
+      if (!photoDrag || event.pointerId !== photoDrag.pointerId) return;
+      const rect = els.photoStage.getBoundingClientRect();
+      const padX = rect.width * 0.08;
+      const padY = rect.height * 0.09;
+      const innerWidth = Math.max(rect.width - padX * 2, 1);
+      const innerHeight = Math.max(rect.height - padY * 2, 1);
+      const x = clampNumber(
+        (event.clientX - photoDrag.offsetX - rect.left - padX) / innerWidth,
+        0,
+        1
+      );
+      const y = clampNumber(
+        (event.clientY - photoDrag.offsetY - rect.top - padY) / innerHeight,
+        0,
+        1
+      );
+      setPhotoPosition(photoDrag.photoId, -90 + x * 180, (1 - y) * 100);
+    });
+
+    const finishPhotoDrag = (event) => {
+      if (!photoDrag || event.pointerId !== photoDrag.pointerId) return;
+      const pin = els.photoStage.querySelector(`[data-photo-id="${photoDrag.photoId}"]`);
+      try {
+        pin?.releasePointerCapture(event.pointerId);
+      } catch (error) {
+        /* 指针已由浏览器释放 */
+      }
+      photoDrag = null;
+    };
+    els.photoStage.addEventListener('pointerup', finishPhotoDrag);
+    els.photoStage.addEventListener('pointercancel', finishPhotoDrag);
+
+    els.photoStage.addEventListener('keydown', (event) => {
+      const pin = event.target.closest('.photo-pin');
+      if (!pin) return;
+      const photo = state.photos.find((item) => item.id === pin.dataset.photoId);
+      if (!photo) return;
+      const step = event.shiftKey ? 10 : 3;
+      if (event.key === 'ArrowLeft') {
+        setPhotoPosition(photo.id, photo.angle - step, photo.height);
+      } else if (event.key === 'ArrowRight') {
+        setPhotoPosition(photo.id, photo.angle + step, photo.height);
+      } else if (event.key === 'ArrowUp') {
+        setPhotoPosition(photo.id, photo.angle, photo.height + step);
+      } else if (event.key === 'ArrowDown') {
+        setPhotoPosition(photo.id, photo.angle, photo.height - step);
+      } else {
+        return;
+      }
+      event.preventDefault();
+    });
+
+    els.photoAngle.addEventListener('input', () => {
+      const photo = selectedPhoto();
+      if (photo) setPhotoPosition(photo.id, els.photoAngle.value, photo.height);
+    });
+
+    els.photoHeight.addEventListener('input', () => {
+      const photo = selectedPhoto();
+      if (photo) setPhotoPosition(photo.id, photo.angle, els.photoHeight.value);
     });
 
     els.generateBtn.addEventListener('click', handleGenerate);

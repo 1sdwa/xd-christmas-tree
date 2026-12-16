@@ -9,22 +9,55 @@ import puppeteer from 'puppeteer-core';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
 const DIST_ROOT = path.join(ROOT, 'dist', 'product');
-const SALES_ROOT = path.join(ROOT, 'sales');
-const MARKETING_ROOT = path.join(ROOT, 'marketing', 'product');
 const SHOTS_DIR = path.join(ROOT, 'shots');
 const CHROME = 'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe';
-const ZIP_NAMES = {
-  starter: 'xd-tree-starter.zip',
-  commercial: 'xd-tree-commercial.zip',
-  pro: 'xd-tree-pro.zip',
-};
-const TIER_PRICES = { starter: '39.9', commercial: '129', pro: '299' };
-const FORBIDDEN_SEGMENTS = new Set(['.git', 'node_modules', 'orders', 'shots', 'qa', 'dist', 'studio']);
-const QR_LIKE_NAME = /^(?:pay-(?:wechat|alipay)|wechat-qr|wechat|alipay|qr(?:code)?)\.(?:png|jpe?g|webp|gif)$/i;
-const DATA_URL_PATTERN = /data:[a-z0-9.+-]+\/[a-z0-9.+-]+(?:;[a-z0-9=.+-]+)*,(?:[a-z0-9+/=%._~-]+)/gi;
-const PRIVACY_PATTERN = /小邓|小邓姐姐|1sdwa|1sdwa\.github\.io|小青|wxid_|ghp_|github_pat_|sk-/gi;
-const BANNED_COPY_TERMS = ['加微信', '私信我', '月入过万', '包赚', '自动出链接', '自动托管', '独家源码', '防破解'];
-const DISCLAIMER_MARKERS = /不|无|没|非|避免|禁止|切勿|不要|拒绝|不得|不会|并非/;
+
+const TIERS = Object.freeze([
+  {
+    key: 'classic',
+    label: '经典版',
+    zipName: 'xd-tree-classic.zip',
+    maxPhotos: 6,
+    layoutEditor: false,
+  },
+  {
+    key: 'upgrade',
+    label: '升级版',
+    zipName: 'xd-tree-upgrade.zip',
+    maxPhotos: 24,
+    layoutEditor: true,
+  },
+]);
+
+const EXPECTED_FILES = [
+  'README-买家版.md',
+  'builder/index.html',
+  'builder/pay.config.json',
+  'docs/部署教程.md',
+  'docs/常见问题.md',
+  'docs/授权说明.md',
+  'docs/自定义指南.md',
+  'index.html',
+];
+
+const BANNED_PATTERN =
+  /小邓|1sdwa|小青|wxid_|ghp_|github_pat_|sk-[A-Za-z0-9]{12,}|5\.20|39\.9|¥\s*(?:129|299)|(?:129|299)\s*元|模板包|商用版|创业版|加微信|专属链接|自动出链接|自动托管|发回给店主|生成链接|orders\/|shots\/|qa\//i;
+const DATA_URL_PATTERN =
+  /data:[a-z0-9.+-]+\/[a-z0-9.+-]+(?:;[a-z0-9=.+-]+)*,(?:[a-z0-9+/=%._~-]+)/gi;
+const FORBIDDEN_SEGMENTS = new Set([
+  '.git',
+  'node_modules',
+  'orders',
+  'shots',
+  'qa',
+  'dist',
+  'studio',
+  'landing',
+  'marketing',
+  'sales',
+]);
+const QR_LIKE_NAME =
+  /^(?:pay-(?:wechat|alipay)|wechat-qr|wechat|alipay|qr(?:code)?)\.(?:png|jpe?g|webp|gif)$/i;
 const TEXT_EXTENSIONS = new Set([
   '.html',
   '.htm',
@@ -39,32 +72,38 @@ const TEXT_EXTENSIONS = new Set([
   '.xml',
   '',
 ]);
-const PRO_MARKETING_FILES = [
-  '30秒演示视频脚本.md',
-  '7天发布计划.md',
-  '7条短视频脚本.md',
-  '封面文案.md',
-  '评论区置顶与自动回复.md',
-  '文案与标签.md',
-];
-const VIEWPORTS = {
-  mobile: { width: 390, height: 844, deviceScaleFactor: 1, isMobile: true, hasTouch: true },
-  desktop: { width: 1440, height: 900, deviceScaleFactor: 1, isMobile: false, hasTouch: false },
+const MOBILE_VIEWPORT = {
+  width: 393,
+  height: 852,
+  deviceScaleFactor: 1,
+  isMobile: true,
+  hasTouch: true,
+};
+const TINY_PHOTO =
+  'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAusB9Y9Z1QAAAABJRU5ErkJggg==';
+const MIME_TYPES = {
+  '.html': 'text/html; charset=utf-8',
+  '.json': 'application/json; charset=utf-8',
+  '.md': 'text/markdown; charset=utf-8',
+  '.js': 'text/javascript; charset=utf-8',
+  '.css': 'text/css; charset=utf-8',
+  '.png': 'image/png',
+  '.jpg': 'image/jpeg',
+  '.svg': 'image/svg+xml',
 };
 
 const checks = [];
 const screenshots = [];
 const scans = [];
-const tempRoots = [];
-const servers = [];
+const packages = [];
 const runtimeErrors = [];
+const tempRoots = [];
 const evidence = {};
 
 function check(category, id, pass, detail = '') {
   const item = { category, id, pass: Boolean(pass), detail: String(detail || '') };
   checks.push(item);
-  const suffix = item.detail ? ` :: ${item.detail}` : '';
-  console.log(`${item.pass ? 'PASS' : 'FAIL'} [${category}] ${id}${suffix}`);
+  console.log(`${item.pass ? 'PASS' : 'FAIL'} [${category}] ${id}${item.detail ? ` :: ${item.detail}` : ''}`);
   return item.pass;
 }
 
@@ -79,23 +118,36 @@ async function exists(target) {
   }
 }
 
-async function copyDirectory(source, destination) {
-  await fs.mkdir(destination, { recursive: true });
-  await fs.cp(source, destination, { recursive: true, force: true });
-}
-
 function sha256(buffer) {
   return crypto.createHash('sha256').update(buffer).digest('hex');
 }
 
-async function sha256File(filePath) {
-  return sha256(await fs.readFile(filePath));
+function psQuote(value) {
+  return `'${String(value).replaceAll("'", "''")}'`;
 }
 
-function isTextFile(filePath) {
-  const base = path.basename(filePath);
-  if (base === '.nojekyll' || base === 'LICENSE' || base === 'LICENSE.txt') return true;
-  return TEXT_EXTENSIONS.has(path.extname(filePath).toLowerCase());
+function extractZip(zipPath, destination) {
+  const tarResult = spawnSync('tar', ['-xf', zipPath, '-C', destination], {
+    encoding: 'utf8',
+    windowsHide: true,
+    timeout: 90000,
+  });
+  if (!tarResult.error && tarResult.status === 0) return;
+  const command = [
+    "$ErrorActionPreference = 'Stop'",
+    `Expand-Archive -LiteralPath ${psQuote(zipPath)} -DestinationPath ${psQuote(destination)} -Force`,
+  ].join('; ');
+  const encoded = Buffer.from(command, 'utf16le').toString('base64');
+  const result = spawnSync('powershell.exe', ['-NoProfile', '-EncodedCommand', encoded], {
+    encoding: 'utf8',
+    windowsHide: true,
+    timeout: 120000,
+  });
+  if (result.error || result.status !== 0) {
+    throw new Error(
+      `解压失败：${zipPath}\n${tarResult.stderr || tarResult.stdout || ''}\n${result.stderr || result.stdout || ''}`
+    );
+  }
 }
 
 async function listFiles(dir, prefix = '') {
@@ -113,36 +165,21 @@ async function listFiles(dir, prefix = '') {
   return files;
 }
 
-function psQuote(value) {
-  return `'${String(value).replaceAll("'", "''")}'`;
+function isTextFile(filePath) {
+  const base = path.basename(filePath);
+  if (base === '.nojekyll' || base === 'LICENSE' || base === 'LICENSE.txt') return true;
+  return TEXT_EXTENSIONS.has(path.extname(filePath).toLowerCase());
 }
 
-function extractZip(zipPath, destination) {
-  const tarResult = spawnSync('tar', ['-xf', zipPath, '-C', destination], {
-    encoding: 'utf8',
-    windowsHide: true,
-    timeout: 60000,
-  });
-  if (!tarResult.error && tarResult.status === 0) return;
-  const command = [
-    "$ErrorActionPreference = 'Stop'",
-    `Expand-Archive -LiteralPath ${psQuote(zipPath)} -DestinationPath ${psQuote(destination)} -Force`,
-  ].join('; ');
-  const encoded = Buffer.from(command, 'utf16le').toString('base64');
-  const psResult = spawnSync('powershell.exe', ['-NoProfile', '-EncodedCommand', encoded], {
-    encoding: 'utf8',
-    windowsHide: true,
-    timeout: 60000,
-  });
-  if (psResult.error || psResult.status !== 0) {
-    throw new Error(
-      `解压失败：${zipPath}\n${tarResult.stderr || tarResult.stdout || ''}\n${psResult.stderr || psResult.stdout || ''}`
-    );
-  }
+function findBanned(text) {
+  const sanitized = text.replace(DATA_URL_PATTERN, 'data:[embedded]');
+  return sanitized.match(BANNED_PATTERN)?.[0] || '';
 }
 
-function extractConfig(html) {
-  const match = html.match(/<script[^>]*\bid=["']gift-config["'][^>]*>([\s\S]*?)<\/script>/i);
+function extractGiftConfig(html) {
+  const match = html.match(
+    /<script[^>]*\bid=["']gift-config["'][^>]*>([\s\S]*?)<\/script>/i
+  );
   if (!match) return null;
   try {
     return JSON.parse(match[1]);
@@ -151,130 +188,67 @@ function extractConfig(html) {
   }
 }
 
-function injectConfig(html, config) {
+function injectGiftConfig(html, config) {
   const json = JSON.stringify(config).replace(/</g, '\\u003c');
-  return html.replace(
-    /<script[^>]*\bid=["']gift-config["'][^>]*>[\s\S]*?<\/script>/i,
-    () => `<script id="gift-config" type="application/json">${json}</script>`
-  );
+  const tag = /<script\b[^>]*\bid=["']gift-config["'][^>]*>[\s\S]*?<\/script>/i;
+  if (!tag.test(html)) throw new Error('单文件缺少 gift-config 配置入口');
+  return html.replace(tag, () => `<script id="gift-config" type="application/json">${json}</script>`);
 }
 
-function createStaticServer(rootDir, prefix) {
-  const root = path.resolve(rootDir);
-  const normalizedPrefix = prefix.endsWith('/') ? prefix : `${prefix}/`;
-  const mime = {
-    '.html': 'text/html; charset=utf-8',
-    '.js': 'text/javascript; charset=utf-8',
-    '.mjs': 'text/javascript; charset=utf-8',
-    '.css': 'text/css; charset=utf-8',
-    '.json': 'application/json; charset=utf-8',
-    '.webmanifest': 'application/manifest+json; charset=utf-8',
-    '.png': 'image/png',
-    '.jpg': 'image/jpeg',
-    '.jpeg': 'image/jpeg',
-    '.svg': 'image/svg+xml',
-    '.ico': 'image/x-icon',
-    '.txt': 'text/plain; charset=utf-8',
-    '.md': 'text/markdown; charset=utf-8',
-  };
-  return new Promise((resolve, reject) => {
-    const server = http.createServer(async (request, response) => {
-      try {
-        const url = new URL(request.url || '/', 'http://127.0.0.1');
-        if (url.pathname === '/favicon.ico') {
-          response.writeHead(204);
-          response.end();
-          return;
-        }
-        const pathname = decodeURIComponent(url.pathname);
-        if (!pathname.startsWith(normalizedPrefix)) {
-          response.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
-          response.end('Not found');
-          return;
-        }
-        let relative = pathname.slice(normalizedPrefix.length);
-        if (pathname.endsWith('/')) relative += 'index.html';
-        const target = path.resolve(root, relative);
-        if (target !== root && !target.startsWith(`${root}${path.sep}`)) {
-          response.writeHead(403, { 'Content-Type': 'text/plain; charset=utf-8' });
-          response.end('Forbidden');
-          return;
-        }
-        let filePath = target;
-        const stat = await fs.stat(filePath).catch(() => null);
-        if (!stat) {
-          response.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
-          response.end('Not found');
-          return;
-        }
-        if (stat.isDirectory()) filePath = path.join(filePath, 'index.html');
-        const data = await fs.readFile(filePath);
-        response.writeHead(200, {
-          'Content-Type': mime[path.extname(filePath).toLowerCase()] || 'application/octet-stream',
-          'Cache-Control': 'no-store',
-        });
-        response.end(data);
-      } catch (error) {
-        response.writeHead(500, { 'Content-Type': 'text/plain; charset=utf-8' });
-        response.end(error.message);
-      }
-    });
-    server.on('error', reject);
-    server.listen(0, '127.0.0.1', () => {
-      const address = server.address();
-      const port = typeof address === 'object' && address ? address.port : 0;
-      resolve({ server, port, origin: `http://127.0.0.1:${port}`, prefix: normalizedPrefix });
-    });
-  });
-}
-
-function trackPage(page, baseUrl) {
-  const tracker = { errors: [], failed: [], external: [], posts: [], requests: [] };
-  const baseIsHttp = /^https?:/i.test(baseUrl);
-  let baseOrigin = '';
-  if (baseIsHttp) {
-    try {
-      baseOrigin = new URL(baseUrl).origin;
-    } catch {
-      baseOrigin = '';
-    }
-  }
+function trackPage(page) {
+  const errors = [];
+  const failed = [];
+  const external = [];
+  const responses = [];
   page.on('console', (message) => {
-    if (message.type() === 'error') tracker.errors.push(`console: ${message.text()}`);
+    if (message.type() === 'error') errors.push(`console: ${message.text()}`);
   });
-  page.on('pageerror', (error) => tracker.errors.push(`pageerror: ${error.message}`));
-  page.on('response', (response) => {
-    if (response.status() >= 400) tracker.failed.push(`${response.status()} ${response.url()}`);
-  });
+  page.on('pageerror', (error) => errors.push(`pageerror: ${error.message}`));
   page.on('request', (request) => {
     const url = request.url();
-    tracker.requests.push({ method: request.method(), url });
-    if (request.method() !== 'GET' && !/^(?:blob:|data:)/i.test(url)) {
-      tracker.posts.push(`${request.method()} ${url}`);
-    }
-    if (/^(?:file:|data:|blob:|about:)/i.test(url)) return;
-    if (baseIsHttp) {
-      try {
-        if (new URL(url).origin !== baseOrigin) tracker.external.push(url);
-      } catch {
-        tracker.external.push(url);
-      }
-    } else {
-      tracker.external.push(url);
+    if (!/^(?:file:|data:|blob:|about:|http:\/\/127\.0\.0\.1)/i.test(url)) external.push(url);
+  });
+  page.on('requestfailed', (request) => {
+    const url = request.url();
+    if (/^(?:file:|data:|blob:|about:|http:\/\/127\.0\.0\.1)/i.test(url)) {
+      failed.push(`failed ${url}`);
     }
   });
-  return tracker;
+  page.on('response', (response) => {
+    responses.push({ status: response.status(), url: response.url() });
+    if (response.status() >= 400) failed.push(`${response.status()} ${response.url()}`);
+  });
+  return {
+    errors,
+    failed,
+    external,
+    responses,
+    clear() {
+      errors.length = 0;
+      failed.length = 0;
+      external.length = 0;
+      responses.length = 0;
+    },
+  };
 }
 
-function resetTracker(tracker) {
-  tracker.errors.length = 0;
-  tracker.failed.length = 0;
-  tracker.external.length = 0;
-  tracker.posts.length = 0;
-  tracker.requests.length = 0;
+async function createPage(browser, viewport = MOBILE_VIEWPORT) {
+  const page = await browser.newPage();
+  await page.setViewport(viewport);
+  await page.evaluateOnNewDocument(() => {
+    try {
+      Object.defineProperty(navigator, 'canShare', {
+        value: undefined,
+        configurable: true,
+      });
+    } catch {
+      /* ignore */
+    }
+  });
+  return { page, tracker: trackPage(page) };
 }
 
-async function waitForCanvas(page, timeout = 90000) {
+async function waitForStableCanvas(page, timeout = 90000) {
   await page.waitForFunction(
     () => {
       const canvas = document.querySelector('#scene') || document.querySelector('canvas');
@@ -289,79 +263,6 @@ async function waitForCanvas(page, timeout = 90000) {
   );
 }
 
-async function ensureImagesLoaded(page) {
-  const count = await page.$$eval('img', (images) => images.length);
-  for (let index = 0; index < count; index += 1) {
-    await page.evaluate((i) => {
-      const target = document.images[i];
-      if (target) target.scrollIntoView({ block: 'center' });
-    }, index);
-    await sleep(120);
-  }
-  await page.waitForFunction(
-    () =>
-      Array.from(document.images)
-        .filter((image) => (image.getAttribute('src') || '').trim())
-        .every((image) => image.complete),
-    { timeout: 20000, polling: 150 }
-  ).catch(() => {});
-  await page.evaluate(() => window.scrollTo(0, 0));
-  return page.$$eval('img', (images) =>
-    images
-      .filter((image) => (image.getAttribute('src') || '').trim())
-      .map((image) => ({
-        src: image.getAttribute('src') || '',
-        complete: image.complete,
-        naturalWidth: image.naturalWidth,
-        naturalHeight: image.naturalHeight,
-      }))
-  );
-}
-
-async function checkPageBasics(page, tracker, category, label, options = {}) {
-  const metrics = await page.evaluate(() => {
-    const doc = document.documentElement;
-    const body = document.body;
-    const scrollWidth = Math.max(doc.scrollWidth, body?.scrollWidth || 0);
-    const innerWidth = window.innerWidth;
-    return {
-      scrollWidth,
-      innerWidth,
-      overflow: scrollWidth > innerWidth + 2,
-      title: document.title,
-      h1: document.querySelector('h1')?.textContent?.trim() || '',
-    };
-  });
-  const images = await ensureImagesLoaded(page);
-  const brokenImages = images.filter((image) => !image.complete || image.naturalWidth <= 0);
-  check(category, `${label} 无横向溢出`, !metrics.overflow, `${metrics.scrollWidth}/${metrics.innerWidth}`);
-  check(
-    category,
-    `${label} 图片全部加载`,
-    brokenImages.length === 0,
-    `图片 ${images.length} 张，失败 ${brokenImages.length} 张`
-  );
-  check(category, `${label} 无控制台错误`, tracker.errors.length === 0, tracker.errors.slice(0, 3).join('；'));
-  check(category, `${label} 无 404/失败资源`, tracker.failed.length === 0, tracker.failed.slice(0, 3).join('；'));
-  check(category, `${label} 无外部资源请求`, tracker.external.length === 0, tracker.external.slice(0, 3).join('；'));
-  runtimeErrors.push(...tracker.errors, ...tracker.failed, ...tracker.external);
-  if (options.checkImages !== false) {
-    check(
-      category,
-      `${label} 图片尺寸有效`,
-      images.every((image) => image.naturalHeight > 0),
-      `样例 ${images.slice(0, 2).map((image) => `${image.naturalWidth}x${image.naturalHeight}`).join(', ')}`
-    );
-  }
-  return metrics;
-}
-
-async function screenshot(page, name) {
-  const target = path.join(SHOTS_DIR, name);
-  await page.screenshot({ path: target });
-  screenshots.push(path.relative(ROOT, target).replace(/\\/g, '/'));
-}
-
 async function setInput(page, selector, value) {
   await page.$eval(
     selector,
@@ -374,879 +275,556 @@ async function setInput(page, selector, value) {
   );
 }
 
-async function createCanvasPhotoDataUrl(page) {
-  return page.evaluate(() => {
-    const canvas = document.createElement('canvas');
-    canvas.width = 320;
-    canvas.height = 240;
-    const context = canvas.getContext('2d');
-    const gradient = context.createLinearGradient(0, 0, 320, 240);
-    gradient.addColorStop(0, '#f3c96b');
-    gradient.addColorStop(1, '#1f4f8a');
-    context.fillStyle = gradient;
-    context.fillRect(0, 0, 320, 240);
-    context.fillStyle = 'rgba(255,255,255,0.94)';
-    context.font = 'bold 48px sans-serif';
-    context.textAlign = 'center';
-    context.textBaseline = 'middle';
-    context.fillText('QA', 160, 120);
-    return canvas.toDataURL('image/png');
-  });
+async function makePhotos(page, dir, count, prefix) {
+  const dataUrls = await page.evaluate((amount) => {
+    const results = [];
+    for (let index = 0; index < amount; index += 1) {
+      const hue = (index * 53 + 15) % 360;
+      const canvas = document.createElement('canvas');
+      canvas.width = 640;
+      canvas.height = 480;
+      const context = canvas.getContext('2d');
+      const gradient = context.createLinearGradient(0, 0, 640, 480);
+      gradient.addColorStop(0, `hsl(${hue} 70% 64%)`);
+      gradient.addColorStop(1, `hsl(${(hue + 32) % 360} 56% 28%)`);
+      context.fillStyle = gradient;
+      context.fillRect(0, 0, 640, 480);
+      context.fillStyle = 'rgba(255,255,255,0.92)';
+      context.font = 'bold 96px sans-serif';
+      context.textAlign = 'center';
+      context.textBaseline = 'middle';
+      context.fillText(String(index + 1).padStart(2, '0'), 320, 240);
+      results.push(canvas.toDataURL('image/png'));
+    }
+    return results;
+  }, count);
+  const files = [];
+  for (let index = 0; index < dataUrls.length; index += 1) {
+    const file = path.join(dir, `${prefix}-${String(index + 1).padStart(2, '0')}.png`);
+    await fs.writeFile(file, Buffer.from(dataUrls[index].split(',')[1], 'base64'));
+    files.push(file);
+  }
+  return files;
 }
 
-async function createCanvasPhotoFile(page, filePath) {
-  const dataUrl = await createCanvasPhotoDataUrl(page);
-  await fs.writeFile(filePath, Buffer.from(dataUrl.split(',')[1], 'base64'));
-  return filePath;
-}
-
-async function waitForNewFile(dir, beforeNames, predicate, timeout = 60000) {
+async function waitForNewHtml(dir, before, timeout = 90000) {
   const started = Date.now();
   while (Date.now() - started < timeout) {
     const names = await fs.readdir(dir).catch(() => []);
-    for (const name of names) {
-      if (beforeNames.has(name) || !predicate(name)) continue;
+    for (const name of names.filter((item) => item.endsWith('.html') && !before.has(item))) {
       const full = path.join(dir, name);
       const stat = await fs.stat(full).catch(() => null);
       if (stat && stat.size > 0) {
-        await sleep(250);
+        await sleep(300);
         const next = await fs.stat(full).catch(() => null);
         if (next && next.size === stat.size) return full;
       }
     }
     await sleep(300);
   }
-  throw new Error(`等待下载文件超时：${dir}`);
+  throw new Error('等待成品 HTML 下载超时');
 }
 
-function scanBufferForPrivacy(file, buffer) {
-  const hits = [];
-  const text = buffer.toString('utf8');
-  PRIVACY_PATTERN.lastIndex = 0;
-  let match;
-  while ((match = PRIVACY_PATTERN.exec(text))) {
-    const start = Math.max(0, match.index - 40);
-    const end = Math.min(text.length, match.index + match[0].length + 40);
-    hits.push({ file, term: match[0], snippet: text.slice(start, end).replace(/\s+/g, ' ') });
+async function waitForDownload(dir, extension, timeout = 45000) {
+  const started = Date.now();
+  while (Date.now() - started < timeout) {
+    const names = (await fs.readdir(dir).catch(() => [])).filter((name) =>
+      name.toLowerCase().endsWith(extension)
+    );
+    for (const name of names) {
+      const full = path.join(dir, name);
+      const stat = await fs.stat(full).catch(() => null);
+      if (stat && stat.size > 0) {
+        await sleep(250);
+        const next = await fs.stat(full).catch(() => null);
+        if (next && next.size === stat.size) return { path: full, name, size: stat.size };
+      }
+    }
+    await sleep(250);
   }
-  if (isTextFile(file)) return hits;
-  const terms = ['小邓', '小邓姐姐', '1sdwa', '小青', 'wxid_', 'ghp_', 'github_pat_', 'sk-'];
-  for (const term of terms) {
-    if (
-      buffer.includes(Buffer.from(term, 'utf8')) ||
-      buffer.includes(Buffer.from(term, 'utf16le'))
-    ) {
-      if (!hits.some((hit) => hit.term.toLowerCase() === term.toLowerCase())) {
-        hits.push({ file, term, snippet: 'binary match' });
+  throw new Error(`等待下载 .${extension} 超时`);
+}
+
+async function screenshot(page, fileName) {
+  const target = path.join(SHOTS_DIR, fileName);
+  await page.screenshot({ path: target });
+  screenshots.push(target);
+}
+
+function countBands(heights) {
+  return heights.reduce(
+    (bands, value) => {
+      if (value < 34) bands.low += 1;
+      else if (value > 67) bands.high += 1;
+      else bands.mid += 1;
+      return bands;
+    },
+    { low: 0, mid: 0, high: 0 }
+  );
+}
+
+function startStaticServer(dir) {
+  const root = path.resolve(dir);
+  return new Promise((resolve, reject) => {
+    const sockets = new Set();
+    const server = http.createServer(async (request, response) => {
+      try {
+        const url = new URL(request.url, 'http://127.0.0.1');
+        const relative = decodeURIComponent(url.pathname).replace(/^\/+/, '');
+        let target = path.resolve(root, relative);
+        if (target !== root && !target.startsWith(`${root}${path.sep}`)) {
+          response.writeHead(403);
+          response.end('forbidden');
+          return;
+        }
+        let stat = await fs.stat(target).catch(() => null);
+        if (stat && stat.isDirectory()) {
+          target = path.join(target, 'index.html');
+          stat = await fs.stat(target).catch(() => null);
+        }
+        if (!stat || !stat.isFile()) {
+          response.writeHead(404);
+          response.end('not found');
+          return;
+        }
+        const body = await fs.readFile(target);
+        response.writeHead(200, {
+          'Content-Type': MIME_TYPES[path.extname(target).toLowerCase()] || 'application/octet-stream',
+        });
+        response.end(body);
+      } catch (error) {
+        response.writeHead(500);
+        response.end(String(error));
+      }
+    });
+    server.on('connection', (socket) => {
+      sockets.add(socket);
+      socket.on('close', () => sockets.delete(socket));
+    });
+    server.on('error', reject);
+    server.listen(0, '127.0.0.1', () => {
+      const address = server.address();
+      resolve({
+        port: address.port,
+        close: () =>
+          new Promise((done) => {
+            for (const socket of sockets) socket.destroy();
+            server.closeAllConnections?.();
+            server.close(() => done());
+          }),
+      });
+    });
+  });
+}
+
+async function verifyManifest() {
+  let manifest = null;
+  try {
+    manifest = JSON.parse(await fs.readFile(path.join(DIST_ROOT, 'build-manifest.json'), 'utf8'));
+  } catch {
+    manifest = null;
+  }
+  check('0-环境', 'build-manifest.json 存在且可解析', Boolean(manifest));
+  check(
+    '0-环境',
+    'manifest 产品线为 two-tier-zero-fixed-cost',
+    manifest?.productLine === 'two-tier-zero-fixed-cost',
+    manifest?.productLine
+  );
+  const tiers = (manifest?.tiers || []).map((item) => item.key).join(',');
+  check('0-环境', 'manifest 仅含 classic/upgrade 两档', tiers === 'classic,upgrade', tiers);
+  const distEntries = (await fs.readdir(DIST_ROOT)).filter(
+    (name) => name !== 'test-report.json' && name !== 'acceptance-report.json'
+  );
+  for (const stale of ['xd-tree-starter.zip', 'xd-tree-commercial.zip', 'xd-tree-pro.zip']) {
+    check('0-环境', `旧三档产物已清退：${stale}`, !distEntries.includes(stale));
+  }
+  for (const tier of TIERS) {
+    const product = manifest?.products?.find((item) => item.tier === tier.key);
+    const zipPath = path.join(DIST_ROOT, tier.zipName);
+    const zipStat = await fs.stat(zipPath).catch(() => null);
+    check('1-结构', `${tier.key} ZIP 存在且非空`, Boolean(zipStat && zipStat.size > 0), zipStat ? `${zipStat.size} bytes` : 'missing');
+    if (!zipStat || !product) continue;
+    const buffer = await fs.readFile(zipPath);
+    const hash = sha256(buffer);
+    check('1-结构', `${tier.key} ZIP SHA256 与 manifest 一致`, hash === product.sha256, hash);
+    check('1-结构', `${tier.key} ZIP 体积与 manifest 一致`, buffer.length === product.zipBytes, String(buffer.length));
+    check('1-结构', `${tier.key} manifest 文件数正确`, product.fileCount === EXPECTED_FILES.length, String(product.fileCount));
+  }
+}
+
+async function scanTier(tier, dir) {
+  const files = await listFiles(dir);
+  const relative = files.map((file) => file.relative).sort();
+  const summary = {
+    tier: tier.key,
+    files: files.length,
+    banned: [],
+    forbidden: [],
+    qrFiles: [],
+  };
+  check(
+    '1-结构',
+    `${tier.key} 包内文件清单精确匹配 8 个文件`,
+    [...relative].sort().join('\n') === [...EXPECTED_FILES].sort().join('\n'),
+    relative.join(', ')
+  );
+  for (const file of files) {
+    const segments = file.relative.split('/');
+    for (let index = 0; index < segments.length - 1; index += 1) {
+      if (FORBIDDEN_SEGMENTS.has(segments[index].toLowerCase())) summary.forbidden.push(file.relative);
+    }
+    if (QR_LIKE_NAME.test(path.basename(file.relative))) summary.qrFiles.push(file.relative);
+    const buffer = await fs.readFile(file.full);
+    if (isTextFile(file.full)) {
+      const hit = findBanned(buffer.toString('utf8'));
+      if (hit) summary.banned.push({ file: file.relative, term: hit });
+    } else {
+      for (const term of ['小邓', '1sdwa', '小青']) {
+        if (
+          buffer.includes(Buffer.from(term, 'utf8')) ||
+          buffer.includes(Buffer.from(term, 'utf16le'))
+        ) {
+          summary.banned.push({ file: file.relative, term });
+          break;
+        }
       }
     }
   }
-  return hits;
-}
+  scans.push({ ...summary, status: summary.banned.length || summary.forbidden.length || summary.qrFiles.length ? 'fail' : 'pass' });
+  check('2-扫描', `${tier.key} 无个人标识/旧三档/旧口径/5.20 命中`, summary.banned.length === 0, JSON.stringify(summary.banned.slice(0, 3)));
+  check('2-扫描', `${tier.key} 无敏感/旧目录`, summary.forbidden.length === 0, summary.forbidden.join(', '));
+  check('2-扫描', `${tier.key} 无收款码图片`, summary.qrFiles.length === 0, summary.qrFiles.join(', '));
 
-async function scanExtractedPackage(tier, dir) {
-  const files = await listFiles(dir);
-  const privacyHits = [];
-  const forbiddenPaths = [];
-  const qrFiles = [];
-  for (const file of files) {
-    const segments = file.relative.split('/');
-    for (const segment of segments) {
-      if (FORBIDDEN_SEGMENTS.has(segment.toLowerCase())) forbiddenPaths.push(file.relative);
-    }
-    if (QR_LIKE_NAME.test(path.basename(file.relative))) qrFiles.push(file.relative);
-    const buffer = await fs.readFile(file.full);
-    const hits = scanBufferForPrivacy(file.relative, buffer);
-    for (const hit of hits) {
-      const sanitized = hit.snippet.replace(DATA_URL_PATTERN, '[embedded]');
-      privacyHits.push({ ...hit, snippet: sanitized });
-    }
-    if (PRIVACY_PATTERN.test(file.relative)) {
-      PRIVACY_PATTERN.lastIndex = 0;
-      privacyHits.push({ file: file.relative, term: 'filename', snippet: file.relative });
-    }
-    PRIVACY_PATTERN.lastIndex = 0;
-  }
-  const summary = {
-    tier,
-    files: files.length,
-    privacyHits,
-    forbiddenPaths: [...new Set(forbiddenPaths)],
-    qrFiles: [...new Set(qrFiles)],
-  };
-  scans.push(summary);
-  evidence[`files-${tier}`] = files.map((file) => file.relative);
+  const indexHtml = await fs.readFile(path.join(dir, 'index.html'), 'utf8');
+  const config = extractGiftConfig(indexHtml);
   check(
     '1-结构',
-    `${tier} 无 .git/node_modules/orders/shots/qa/dist/studio`,
-    summary.forbiddenPaths.length === 0,
-    summary.forbiddenPaths.slice(0, 5).join(', ')
+    `${tier.key} 单文件默认文案完全中性`,
+    config?.recipient === '最特别的你' &&
+      config?.title === '献给最特别的你' &&
+      config?.subtitle === '愿这棵树，替我把祝福慢慢说给你听' &&
+      config?.message === '圣诞快乐。' &&
+      config?.signature === 'To 最特别的你' &&
+      config?.fileName === '给最特别的你' &&
+      config?.intro === true &&
+      Array.isArray(config?.photos) &&
+      config.photos.length === 0,
+    JSON.stringify(config)
   );
-  check('1-结构', `${tier} 无真实/疑似收款码图片`, summary.qrFiles.length === 0, summary.qrFiles.join(', '));
-  check(
-    '2-隐私',
-    `${tier} 全文无个人/凭据字符串`,
-    summary.privacyHits.length === 0,
-    summary.privacyHits
-      .slice(0, 5)
-      .map((hit) => `${hit.file}:${hit.term}`)
-      .join('；') || `扫描 ${files.length} 个文件，0 命中`
-  );
-  return { files, paths: new Set(files.map((file) => file.relative)), summary };
-}
-
-async function verifyStructure(tier, dir, filesInfo) {
-  const rootEntries = await fs.readdir(dir, { withFileTypes: true });
-  const rootIndex = rootEntries.some((entry) => entry.isFile() && entry.name === 'index.html');
-  check('1-结构', `${tier} ZIP 根目录直接包含 index.html（无额外套层）`, rootIndex);
-  const paths = filesInfo.paths;
-  if (tier === 'starter') {
-    const required = [
-      'index.html',
-      'README-买家版.md',
-      'docs/部署教程.md',
-      'docs/自定义指南.md',
-      'docs/常见问题.md',
-      'docs/授权说明.md',
-    ];
-    check(
-      '1-结构',
-      'starter 包含全部承诺文档',
-      required.every((item) => paths.has(item)),
-      required.filter((item) => !paths.has(item)).join(', ')
-    );
-    const forbiddenRoots = ['builder', 'landing', 'js', 'css', 'vendor', 'scripts', 'package.json'];
-    const presentForbidden = [...paths].filter((relative) =>
-      forbiddenRoots.some((name) => relative === name || relative.startsWith(`${name}/`))
-    );
-    check(
-      '1-结构',
-      'starter 不含生成器/落地页/完整工程',
-      presentForbidden.length === 0,
-      presentForbidden.slice(0, 6).join(', ')
-    );
-    return;
+  check('1-结构', `${tier.key} 单文件为独立模式且无外链`, indexHtml.includes('window.__GIFT_STANDALONE__=true') && !/<\/?(?:script|link)[^>]*(?:src|href)=["']https?:/i.test(indexHtml));
+  if (tier.key === 'classic') {
+    check('1-结构', 'classic 单文件强制照片自动单排', indexHtml.includes('angle:null,height:null'));
+  } else {
+    check('1-结构', 'upgrade 单文件保留手动照片位置', !indexHtml.includes('angle:null,height:null'));
   }
-  const required = [
-    'index.html',
-    'README-买家版.md',
-    'js/main.js',
-    'css/style.css',
-    'vendor/three/three.module.js',
-    'builder/index.html',
-    'builder/builder.js',
-    'builder/builder.css',
-    'builder/template.html',
-    'builder/pay.config.json',
-    'landing/index.html',
-    'landing/landing.css',
-    'scripts/build-single.mjs',
-    'scripts/build-builder.mjs',
-    'scripts/build-studio.mjs',
-    'scripts/serve.mjs',
-    'package.json',
-    'sw.js',
-    'manifest.webmanifest',
-    '.nojekyll',
-    'assets/og.png',
-    'docs/部署教程.md',
-    'docs/自定义指南.md',
-    'docs/常见问题.md',
-    'docs/授权说明.md',
-  ];
-  check(
-    '1-结构',
-    `${tier} 包含完整工程/生成器/落地页/脚本/文档`,
-    required.every((item) => paths.has(item)),
-    required.filter((item) => !paths.has(item)).join(', ')
-  );
+
+  const builderHtml = await fs.readFile(path.join(dir, 'builder', 'index.html'), 'utf8');
   const payConfig = JSON.parse(await fs.readFile(path.join(dir, 'builder', 'pay.config.json'), 'utf8'));
-  evidence[`payConfig-${tier}`] = payConfig;
-  check('1-结构', `${tier} pay.config 默认 demo=true`, payConfig.demo === true);
-  check('1-结构', `${tier} pay.config 默认价格 5.20`, Number(payConfig.price) === 5.2);
-  const qrPresent = [];
-  for (const key of ['wechatQr', 'alipayQr']) {
-    const relative = typeof payConfig[key] === 'string' ? payConfig[key].replace(/^\.\//, '') : '';
-    if (relative && (await exists(path.join(dir, 'builder', relative)))) qrPresent.push(key);
+  const embeddedMatch = builderHtml.match(/<script[^>]*\bid=["']gift-pay-config["'][^>]*>([\s\S]*?)<\/script>/i);
+  let embeddedPay = null;
+  try {
+    embeddedPay = JSON.parse(embeddedMatch?.[1] || 'null');
+  } catch {
+    embeddedPay = null;
   }
-  check('1-结构', `${tier} builder 缺少收款码文件（演示占位）`, qrPresent.length === 0, qrPresent.join(', '));
-  if (tier === 'commercial') {
-    check(
-      '1-结构',
-      'commercial 不包含 marketing 内容包',
-      ![...paths].some((relative) => relative === 'marketing' || relative.startsWith('marketing/'))
-    );
+  check('1-结构', `${tier.key} 离线生成器内嵌模板`, builderHtml.includes('id="gift-template"') && builderHtml.includes('id="gift-pay-config"'));
+  check(
+    '1-结构',
+    `${tier.key} 离线支付层默认关闭并解锁`,
+    embeddedPay?.enabled === false &&
+      embeddedPay?.unlocked === true &&
+      Number(embeddedPay?.price) === 0 &&
+      payConfig.enabled === false &&
+      payConfig.unlocked === true &&
+      Number(payConfig.price) === 0 &&
+      payConfig.wechatQr === '' &&
+      payConfig.alipayQr === '',
+    JSON.stringify(payConfig)
+  );
+  check('1-结构', `${tier.key} 生成按钮无价格`, /id="btn-generate-label">生成圣诞树</.test(builderHtml) && !/5\.20/.test(builderHtml));
+  check('1-结构', `${tier.key} 离线生成器无外链资源`, !/(?:src|href)=["']https?:\/\//i.test(builderHtml));
+  check(
+    '1-结构',
+    `${tier.key} 生成器结果/隐私文案为自助下载`,
+    builderHtml.includes('文件已开始下载，可自行部署或发给对方。') &&
+      builderHtml.includes('所有内容只在这台设备上生成。生成后可直接下载单文件 HTML，可自行部署或发给对方。') &&
+      !builderHtml.includes('发回给店主') &&
+      !builderHtml.includes('生成链接')
+  );
+  if (tier.key === 'classic') {
+    check('1-结构', 'classic 生成器上限 6 张并隐藏位置编辑器', builderHtml.includes('const MAX_PHOTOS = 6;') && builderHtml.includes('#photo-layout { display: none !important; }') && !builderHtml.includes('angle: Math.round(clampNumber(photo.angle, -90, 90))'));
+  } else {
+    check('1-结构', 'upgrade 生成器上限 24 张并保留位置编辑', builderHtml.includes('const MAX_PHOTOS = 24;') && !builderHtml.includes('#photo-layout { display: none !important; }') && builderHtml.includes('angle: Math.round(clampNumber(photo.angle, -90, 90))'));
   }
-  if (tier === 'pro') {
-    const marketingFiles = [...paths]
-      .filter((relative) => relative.startsWith('marketing/product/'))
-      .map((relative) => relative.replace('marketing/product/', ''));
-    check('1-结构', 'pro 含 marketing/product 六件套', PRO_MARKETING_FILES.every((name) => marketingFiles.includes(name)), marketingFiles.join(', '));
-    check('1-结构', 'pro 含 marketing/使用说明.md', paths.has('marketing/使用说明.md'));
-    check('1-结构', 'pro 含 docs/运营与上架指南.md', paths.has('docs/运营与上架指南.md'));
-    check('1-结构', 'pro 含 docs/一年更新说明.md', paths.has('docs/一年更新说明.md'));
-  }
+
+  const readme = await fs.readFile(path.join(dir, 'README-买家版.md'), 'utf8');
+  const guide = await fs.readFile(path.join(dir, 'docs', '自定义指南.md'), 'utf8');
+  const faq = await fs.readFile(path.join(dir, 'docs', '常见问题.md'), 'utf8');
+  const deploy = await fs.readFile(path.join(dir, 'docs', '部署教程.md'), 'utf8');
+  const license = await fs.readFile(path.join(dir, 'docs', '授权说明.md'), 'utf8');
+  const limitText = tier.key === 'classic' ? '最多 6 张' : '最多 24 张';
+  check('1-结构', `${tier.key} 文档说明${limitText}与离线使用`, readme.includes(limitText) && readme.includes('双击') && guide.includes(limitText) && faq.includes(limitText));
+  check('1-结构', `${tier.key} 文档说明不会二次付款`, /不会[^。\n]*付款|默认[^。\n]*关闭[^。\n]*支付/.test(readme + faq) && !/5\.20|39\.9|¥\s*(?:129|299)/.test(readme + faq));
+  check('1-结构', `${tier.key} 部署教程覆盖三大免费平台`, ['GitHub Pages', 'EdgeOne Pages', 'Cloudflare Pages'].every((item) => deploy.includes(item)));
+  check('1-结构', `${tier.key} 授权为个人使用且禁止转售`, license.includes('个人使用授权') && license.includes('不得') && license.includes('转售'));
+  evidence[`files-${tier.key}`] = relative;
 }
 
-async function testStarterRuntime(dir, browser, tempRoot) {
-  const mobileContext = await browser.createBrowserContext();
-  const introPage = await mobileContext.newPage();
-  const introTracker = trackPage(introPage, 'file:');
-  await introPage.setViewport(VIEWPORTS.mobile);
-  const starterUrl = `${pathToFileURL(path.join(dir, 'index.html')).href}?quality=low&debug=1`;
+async function acceptSingleFile(tier, dir, browser, tempDir) {
+  const { page, tracker } = await createPage(browser);
   try {
-    await introPage.goto(starterUrl, { waitUntil: 'load', timeout: 60000 });
-    const firstOpen = await introPage.evaluate(() => ({
-      introExists: Boolean(document.querySelector('#intro')),
-      ready: document.body.classList.contains('ready'),
+    const indexPath = path.join(dir, 'index.html');
+    const url = `${pathToFileURL(indexPath).href}?quality=low&debug=1`;
+    await page.goto(url, { waitUntil: 'load', timeout: 90000 });
+    await page.evaluate(() => {
+      try {
+        localStorage.clear();
+      } catch {
+        /* ignore */
+      }
+    });
+    await page.reload({ waitUntil: 'load', timeout: 90000 });
+    await page.waitForSelector('#intro', { timeout: 30000 });
+    await page.waitForFunction(() => Boolean(window.__treeDebug?.config), { timeout: 30000, polling: 200 });
+    const introState = await page.evaluate(() => ({
       title: document.title,
       h1: document.querySelector('h1')?.textContent?.trim() || '',
+      intro: Boolean(document.querySelector('#intro') && getComputedStyle(document.querySelector('#intro')).display !== 'none'),
+      recipient: window.__treeDebug?.config?.recipient || '',
     }));
-    check('3-运行-starter', 'file:// 首次打开出现拆礼物开场', firstOpen.introExists && !firstOpen.ready);
-    check('3-运行-starter', 'starter 页面标题中立', firstOpen.title === '献给最特别的你', firstOpen.title);
-    check('3-运行-starter', 'starter H1 中立', firstOpen.h1 === '献给最特别的你', firstOpen.h1);
-    await screenshot(introPage, 'product-qa-starter-intro.png');
-    await introPage.evaluate(() => {
-      const intro = document.querySelector('#intro');
-      intro?.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, pointerType: 'touch' }));
-    });
-    await waitForCanvas(introPage, 60000);
-    await sleep(1700);
-    const afterOpen = await introPage.evaluate(() => ({
-      introGone: !document.querySelector('#intro'),
-      ready: document.body.classList.contains('ready'),
-      introStored: Object.keys(localStorage).some(
-        (key) => key.startsWith('xd-tree-first-open-v1') && localStorage.getItem(key) === '1'
-      ),
-    }));
-    check('3-运行-starter', '点击礼物后开场关闭并进入正片', afterOpen.introGone && afterOpen.ready);
-    check('3-运行-starter', '开场状态写入 localStorage', afterOpen.introStored);
-    await introPage.reload({ waitUntil: 'load', timeout: 60000 });
-    await waitForCanvas(introPage, 60000);
-    const reloaded = await introPage.evaluate(() => ({
-      introGone: !document.querySelector('#intro'),
-      ready: document.body.classList.contains('ready'),
-    }));
-    check('3-运行-starter', 'file:// 再次打开不再显示开场', reloaded.introGone && reloaded.ready);
-    check('3-运行-starter', 'file:// 首次/再次打开无控制台错误', introTracker.errors.length === 0, introTracker.errors.slice(0, 3).join('；'));
-    check('3-运行-starter', 'file:// 离线打开无外部请求', introTracker.external.length === 0, introTracker.external.slice(0, 3).join('；'));
-    runtimeErrors.push(...introTracker.errors);
-  } finally {
-    await mobileContext.close().catch(() => {});
-  }
+    check('3-单文件', `${tier.key} file:// 标题/H1 中立`, introState.title === '献给最特别的你' && introState.h1 === '献给最特别的你', `${introState.title} / ${introState.h1}`);
+    check('3-单文件', `${tier.key} file:// 首次打开出现拆礼物开场`, introState.intro && introState.recipient === '最特别的你');
+    if (tier.key === 'classic') await screenshot(page, 'product-qa-classic-intro.png');
 
-  const mainContext = await browser.createBrowserContext();
-  const page = await mainContext.newPage();
-  const tracker = trackPage(page, 'file:');
-  await page.setViewport(VIEWPORTS.mobile);
-  try {
-    const url = `${pathToFileURL(path.join(dir, 'index.html')).href}?intro=0&quality=low&debug=1`;
-    await page.goto(url, { waitUntil: 'load', timeout: 60000 });
-    await waitForCanvas(page, 60000);
-    const state = await page.evaluate(() => {
+    await page.evaluate(() => {
+      const intro = document.querySelector('#intro');
+      if (intro) intro.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, pointerType: 'touch' }));
+    });
+    await waitForStableCanvas(page, 90000);
+    const stored = await page.evaluate(() =>
+      Object.keys(localStorage).some(
+        (key) => key.startsWith('xd-tree-first-open-v1') && localStorage.getItem(key) === '1'
+      )
+    );
+    check('3-单文件', `${tier.key} 开场状态写入 localStorage`, stored);
+
+    await page.reload({ waitUntil: 'load', timeout: 90000 });
+    await waitForStableCanvas(page, 90000);
+    const second = await page.evaluate(() => {
       const canvas = document.querySelector('#scene') || document.querySelector('canvas');
       return {
-        title: document.title,
-        h1: document.querySelector('h1')?.textContent?.trim() || '',
-        subtitle: document.querySelector('.hero-sub')?.textContent?.trim() || '',
-        recipient: window.__treeDebug?.config?.recipient || '',
-        message: window.__treeDebug?.config?.message || '',
-        signature: window.__treeDebug?.config?.signature || '',
-        fileName: window.__treeDebug?.config?.fileName || '',
-        photos: window.__treeDebug?.config?.photos?.length ?? -1,
-        photoFrames: window.__treeDebug?.photoFrames?.length ?? -1,
-        canvasWidth: canvas?.width || 0,
-        canvasHeight: canvas?.height || 0,
-        tools: document.querySelectorAll('.toolbar .tool').length,
+        intro: Boolean(document.querySelector('#intro')),
+        width: canvas?.width || 0,
+        height: canvas?.height || 0,
       };
     });
-    evidence['starter-default'] = state;
-    check('2-隐私', 'starter 默认配置/标题/署名全部中立', state.title === '献给最特别的你' && state.h1 === '献给最特别的你' && state.recipient === '最特别的你' && state.signature === 'To 最特别的你' && state.message === '圣诞快乐。' && state.fileName === '给最特别的你', JSON.stringify(state));
-    check('3-运行-starter', 'starter 默认照片墙为 0 张', state.photos === 0 && state.photoFrames === 0);
-    check('3-运行-starter', 'starter 手机画布尺寸有效', state.canvasWidth > 100 && state.canvasHeight > 100, `${state.canvasWidth}x${state.canvasHeight}`);
-    check('3-运行-starter', 'starter 三个工具按钮齐全', state.tools === 3, String(state.tools));
-    await checkPageBasics(page, tracker, '3-运行-starter', 'starter 手机首页', { checkImages: false });
-    await screenshot(page, 'product-qa-starter-mobile.png');
+    check('3-单文件', `${tier.key} 二次打开跳过开场且 canvas 正常`, !second.intro && second.width > 100 && second.height > 100, `${second.width}x${second.height}`);
+    check('3-单文件', `${tier.key} 单文件无控制台错误`, tracker.errors.length === 0, tracker.errors.slice(0, 3).join('；'));
+    check('3-单文件', `${tier.key} 单文件无失败资源/无外部请求`, tracker.failed.length === 0 && tracker.external.length === 0, [...tracker.failed, ...tracker.external].slice(0, 3).join('；'));
+    runtimeErrors.push(...tracker.errors, ...tracker.failed, ...tracker.external);
+    tracker.clear();
 
-    const fogStates = [];
-    const initialFog = await page.evaluate(() => window.__treeDebug.scene.fog.color.getHexString());
-    fogStates.push(initialFog);
-    for (let index = 0; index < 3; index += 1) {
+    const fog = [];
+    for (let step = 0; step < 3; step += 1) {
       await page.click('#btn-theme');
-      await sleep(350);
-      const fog = await page.evaluate(() => window.__treeDebug.scene.fog.color.getHexString());
-      fogStates.push(fog);
-      if (index === 0) await screenshot(page, 'product-qa-starter-theme-ice.png');
-      if (index === 1) await screenshot(page, 'product-qa-starter-theme-berry.png');
+      await sleep(180);
+      fog.push(await page.evaluate(() => window.__treeDebug?.scene?.fog?.color?.getHexString?.() || ''));
     }
-    evidence['starter-fog'] = fogStates;
-    check('3-运行-starter', 'starter 三主题按钮切换循环正常', fogStates[0] === '04090f' && fogStates[1] === '02060c' && fogStates[2] === '07040b' && fogStates[3] === '04090f', fogStates.join('→'));
+    check('3-单文件', `${tier.key} 三主题循环切换正常`, fog.join(',') === '02060c,07040b,04090f', fog.join('→'));
+    const soundBefore = await page.$eval('#btn-sound', (element) => element.getAttribute('aria-pressed'));
+    await page.click('#btn-sound');
+    await sleep(120);
+    const soundAfter = await page.$eval('#btn-sound', (element) => element.getAttribute('aria-pressed'));
+    check('3-单文件', `${tier.key} 音乐开关可切换`, soundBefore !== soundAfter);
 
-    const downloadDir = await fs.mkdtemp(path.join(tempRoot, 'starter-download-'));
+    const downloadDir = path.join(tempDir, `card-${tier.key}`);
+    await fs.mkdir(downloadDir, { recursive: true });
     const client = await page.createCDPSession();
     await client.send('Page.setDownloadBehavior', { behavior: 'allow', downloadPath: downloadDir });
     await page.click('#btn-card');
-    const cardPath = await waitForNewFile(downloadDir, new Set(), (name) => name.endsWith('.png'), 30000);
-    const cardBuffer = await fs.readFile(cardPath);
-    const cardName = path.basename(cardPath);
-    evidence['starter-card'] = { cardName, bytes: cardBuffer.length };
-    check('3-运行-starter', 'starter 贺卡导出生成中性文件名 PNG', cardName === '给最特别的你.png', cardName);
-    check('3-运行-starter', 'starter 贺卡 PNG 有效且非空', cardBuffer.length > 10000 && cardBuffer.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])), `${cardBuffer.length} bytes`);
-    check('3-运行-starter', 'starter 贺卡生成无控制台错误', tracker.errors.length === 0, tracker.errors.slice(0, 3).join('；'));
-    runtimeErrors.push(...tracker.errors);
-  } finally {
-    await mainContext.close().catch(() => {});
-  }
-
-  const photoContext = await browser.createBrowserContext();
-  const photoPage = await photoContext.newPage();
-  const photoTracker = trackPage(photoPage, 'file:');
-  await photoPage.setViewport(VIEWPORTS.mobile);
-  try {
-    const probePage = await photoContext.newPage();
-    await probePage.setViewport(VIEWPORTS.mobile);
-    await probePage.goto('about:blank');
-    const dataUrl = await createCanvasPhotoDataUrl(probePage);
-    await probePage.close();
-    const original = await fs.readFile(path.join(dir, 'index.html'), 'utf8');
-    const sevenPhotos = Array.from({ length: 7 }, (_, index) => ({
-      src: dataUrl,
-      caption: `照片${index + 1}`,
-    }));
-    const html = injectConfig(original, {
-      recipient: '测试收礼人',
-      title: '献给测试收礼人的圣诞树',
-      subtitle: '照片墙参数测试',
-      message: '圣诞快乐。',
-      signature: 'To 测试收礼人',
-      fileName: '给测试收礼人的圣诞树',
-      theme: 1,
-      intro: false,
-      photos: sevenPhotos,
-    });
-    const photoFile = path.join(dir, 'qa-photo-wall.html');
-    await fs.writeFile(photoFile, html, 'utf8');
-    await photoPage.goto(`${pathToFileURL(photoFile).href}?intro=0&quality=low&debug=1`, {
-      waitUntil: 'load',
-      timeout: 60000,
-    });
-    await waitForCanvas(photoPage, 60000);
-    await photoPage.waitForFunction(() => window.__treeDebug?.photoFrames?.length === 6, { timeout: 20000 });
-    await sleep(900);
-    const photoState = await photoPage.evaluate(() => ({
-      frames: window.__treeDebug.photoFrames.length,
-      meshes: window.__treeDebug.photoMeshes.length,
-      captions: window.__treeDebug.config.photos.map((item) => item.caption),
-      theme: window.__treeDebug.config.theme,
-    }));
-    check('3-运行-starter', 'starter 照片墙参数最多挂载 6 张', photoState.frames === 6 && photoState.meshes === 6, JSON.stringify(photoState.captions));
-    check('3-运行-starter', 'starter 配置主题/配文注入正确', photoState.theme === 1 && photoState.captions[0] === '照片1');
-    const point = await photoPage.evaluate(() => {
-      const debug = window.__treeDebug;
-      debug.camera.updateMatrixWorld();
-      debug.scene.updateMatrixWorld(true);
-      const mesh = debug.photoMeshes[0];
-      const vector = new debug.THREE.Vector3();
-      mesh.getWorldPosition(vector);
-      vector.project(debug.camera);
-      return {
-        x: (vector.x * 0.5 + 0.5) * window.innerWidth,
-        y: (-vector.y * 0.5 + 0.5) * window.innerHeight,
-      };
-    });
-    await photoPage.mouse.click(point.x, point.y);
-    await sleep(500);
-    const opened = await photoPage.evaluate(() => ({
-      open: document.querySelector('#photo-view')?.classList.contains('open') || false,
-      caption: document.querySelector('#photo-view-caption')?.textContent?.trim() || '',
-      hasImage: Boolean(document.querySelector('#photo-view-img')?.getAttribute('src')?.startsWith('data:image/')),
-    }));
+    const card = await waitForDownload(downloadDir, '.png', 45000);
+    const cardBuffer = await fs.readFile(card.path);
     check(
-      '3-运行-starter',
-      'starter 点击照片可打开大图与配文',
-      opened.open && /^照片[1-6]$/.test(opened.caption) && opened.hasImage,
-      JSON.stringify(opened)
+      '3-单文件',
+      `${tier.key} 贺卡导出为中性文件名且 PNG 有效`,
+      card.name === '给最特别的你.png' &&
+        cardBuffer.length > 10000 &&
+        cardBuffer.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])),
+      `${card.name}, ${cardBuffer.length} bytes`
     );
-    check('3-运行-starter', 'starter 照片墙模式无控制台错误', photoTracker.errors.length === 0, photoTracker.errors.slice(0, 3).join('；'));
-    runtimeErrors.push(...photoTracker.errors);
+    await screenshot(page, `product-qa-${tier.key}-home.png`);
   } finally {
-    await photoContext.close().catch(() => {});
-  }
-
-  const desktopContext = await browser.createBrowserContext();
-  const desktopPage = await desktopContext.newPage();
-  const desktopTracker = trackPage(desktopPage, 'file:');
-  await desktopPage.setViewport(VIEWPORTS.desktop);
-  try {
-    await desktopPage.goto(`${pathToFileURL(path.join(dir, 'index.html')).href}?intro=0&quality=low&debug=1`, {
-      waitUntil: 'load',
-      timeout: 60000,
-    });
-    await waitForCanvas(desktopPage, 60000);
-    await checkPageBasics(desktopPage, desktopTracker, '3-运行-starter', 'starter 桌面首页', { checkImages: false });
-    await screenshot(desktopPage, 'product-qa-starter-desktop.png');
-  } finally {
-    await desktopContext.close().catch(() => {});
+    await page.close().catch(() => {});
   }
 }
 
-async function runBuilderFlow(dir, browser, server, tier) {
-  const context = await browser.createBrowserContext();
-  const page = await context.newPage();
-  const baseOrigin = server.origin;
-  const tracker = trackPage(page, baseOrigin);
-  await page.setViewport(VIEWPORTS.mobile);
-  const workDir = await fs.mkdtemp(path.join(tempRoots.at(-1), 'work-'));
+async function acceptBuilderFlow(tier, dir, browser, tempDir) {
+  const { page, tracker } = await createPage(browser);
+  const workDir = path.join(tempDir, `builder-${tier.key}`);
+  const photosDir = path.join(workDir, 'photos');
+  const downloadDir = path.join(workDir, 'downloads');
+  await fs.mkdir(photosDir, { recursive: true });
+  await fs.mkdir(downloadDir, { recursive: true });
   try {
-    await page.goto(`${server.origin}/repo/builder/`, { waitUntil: 'load', timeout: 60000 });
+    const builderPath = path.join(dir, 'builder', 'index.html');
+    await page.goto(pathToFileURL(builderPath).href, { waitUntil: 'load', timeout: 60000 });
+    await page.evaluate(() => {
+      try {
+        localStorage.clear();
+      } catch {
+        /* ignore */
+      }
+    });
+    await page.reload({ waitUntil: 'load', timeout: 60000 });
     await page.waitForSelector('#builder-form', { timeout: 15000 });
     await page.waitForFunction(
-      () => document.querySelector('#btn-generate-label')?.textContent?.includes('5.20'),
-      { timeout: 15000 }
+      () => document.querySelector('#btn-generate-label')?.textContent?.trim() === '生成圣诞树',
+      { timeout: 15000, polling: 100 }
     );
-    const initial = await page.evaluate(() => ({
-      label: document.querySelector('#btn-generate-label')?.textContent?.trim() || '',
-      methodButtons: Array.from(document.querySelectorAll('.pay-method')).map((node) => node.textContent.replace(/\s+/g, ' ').trim()),
-    }));
-    check('3-运行-builder', `${tier} 生成按钮显示 ¥5.20`, initial.label.includes('5.20'), initial.label);
-    check('3-运行-builder', `${tier} 支付层提供微信/支付宝两种方式`, initial.methodButtons.some((text) => text.includes('微信支付')) && initial.methodButtons.some((text) => text.includes('支付宝')));
+    const initial = await page.evaluate(() => {
+      const layout = document.querySelector('#photo-layout');
+      return {
+        label: document.querySelector('#btn-generate-label')?.textContent?.trim() || '',
+        payHidden: document.querySelector('#pay')?.hidden === true,
+        text: document.body.innerText,
+        layoutDisplay: layout ? getComputedStyle(layout).display : 'missing',
+        resources: [...document.querySelectorAll('script[src], link[href]')].map(
+          (node) => node.getAttribute('src') || node.getAttribute('href') || ''
+        ),
+      };
+    });
+    check('4-生成器', `${tier.key} file:// 直接打开生成器并显示“生成圣诞树”`, initial.label === '生成圣诞树' && initial.payHidden);
+    check('4-生成器', `${tier.key} 初始无价格/无 5.20/无外链`, !/5\.20/.test(initial.text) && !/¥\s*\d/.test(initial.text) && initial.resources.every((url) => !/^https?:/i.test(url)));
+    if (tier.key === 'classic') {
+      check('4-生成器', 'classic 初始位置编辑器隐藏', initial.layoutDisplay === 'none');
+    }
 
     await setInput(page, '#recipient', '测试收礼人');
     const autoTitle = await page.$eval('#title', (element) => element.value);
-    check('3-运行-builder', `${tier} 输入称呼自动生成标题`, autoTitle === '献给测试收礼人的圣诞树', autoTitle);
+    check('4-生成器', `${tier.key} 称呼自动生成标题`, autoTitle === '献给测试收礼人的圣诞树', autoTitle);
+    await setInput(page, '#title', '献给测试收礼人的圣诞树');
     await setInput(page, '#subtitle', '这是一棵测试树');
     await setInput(page, '#message', '圣诞快乐，测试收礼人。');
     await setInput(page, '#signature', 'To 测试收礼人');
     await page.click('.theme[data-theme="2"]');
 
-    const photoPath = await createCanvasPhotoFile(page, path.join(workDir, 'canvas-photo.png'));
     const upload = await page.$('#photo-input');
-    await upload.uploadFile(photoPath);
-    await page.waitForFunction(() => document.querySelectorAll('.photo').length === 1, { timeout: 60000 });
-    await page.$eval(
-      '.photo input[data-action="caption"]',
-      (element) => {
+    if (tier.key === 'classic') {
+      const photos = await makePhotos(page, photosDir, 7, 'classic');
+      await upload.uploadFile(...photos);
+      await page.waitForFunction(() => document.querySelectorAll('.photo').length === 6, { timeout: 120000, polling: 250 });
+      const state = await page.evaluate(() => ({
+        tiles: document.querySelectorAll('.photo').length,
+        hint: document.querySelector('#photo-hint')?.textContent?.trim() || '',
+        addDisabled: document.querySelector('#photo-add')?.disabled === true,
+        layoutDisplay: getComputedStyle(document.querySelector('#photo-layout')).display,
+        visiblePins: [...document.querySelectorAll('.photo-pin')].filter((pin) => pin.getClientRects().length > 0).length,
+      }));
+      check('4-生成器', 'classic 上传 7 张只保留 6 张', state.tiles === 6 && state.hint.includes('已放满 6 张') && state.addDisabled, JSON.stringify(state));
+      check('4-生成器', 'classic 始终隐藏位置编辑器', state.layoutDisplay === 'none' && state.visiblePins === 0);
+      await page.$eval('.photo input[data-action="caption"]', (element) => {
         element.value = '测试照片';
         element.dispatchEvent(new Event('input', { bubbles: true }));
-      }
-    );
-    const photoHint = await page.$eval('#photo-hint', (element) => element.textContent.trim());
-    const uploadPosts = tracker.posts.length;
-    const externalBeforePreview = tracker.external.slice();
-    check('3-运行-builder', `${tier} 照片本地压缩且不上传`, uploadPosts === 0 && externalBeforePreview.length === 0, `POST=${uploadPosts} 外部=${externalBeforePreview.length}`);
-    check('3-运行-builder', `${tier} 照片隐私提示可见`, photoHint.includes('不会上传') || photoHint.includes('本机'), photoHint);
-
-    tracker.errors.length = 0;
-    tracker.failed.length = 0;
-    await page.click('#btn-preview');
-    await page.waitForSelector('#preview:not([hidden])', { timeout: 30000 });
-    await page.waitForFunction(
-      () => {
-        const frame = document.querySelector('#preview-frame');
-        if (!frame || frame.clientWidth < 100 || frame.clientHeight < 100) return false;
-        try {
-          const doc = frame.contentDocument;
-          if (!doc) return false;
-          const canvas = doc.querySelector('#scene') || doc.querySelector('canvas');
-          const intro = doc.querySelector('#intro');
-          const introVisible = Boolean(intro && !intro.classList.contains('opening'));
-          const ready = Boolean(doc.body?.classList.contains('ready'));
-          const statusHidden = Boolean(document.querySelector('#preview-status')?.hidden);
-          return Boolean(canvas && canvas.width > 100 && canvas.height > 100 && (ready || introVisible) && statusHidden);
-        } catch {
-          return false;
-        }
-      },
-      { timeout: 90000, polling: 300 }
-    );
-    const previewInitial = await page.evaluate(() => {
-      const frame = document.querySelector('#preview-frame');
-      const doc = frame.contentDocument;
-      const canvas = doc.querySelector('#scene') || doc.querySelector('canvas');
-      const config = JSON.parse(doc.querySelector('#gift-config')?.textContent || 'null');
-      return {
-        ready: Boolean(doc.body?.classList.contains('ready')),
-        introVisible: Boolean(doc.querySelector('#intro') && !doc.querySelector('#intro').classList.contains('opening')),
-        canvasWidth: canvas?.width || 0,
-        canvasHeight: canvas?.height || 0,
-        statusHidden: Boolean(document.querySelector('#preview-status')?.hidden),
-        srcdocLength: (frame.getAttribute('srcdoc') || '').length,
-        config,
-      };
-    });
-    if (!previewInitial.ready && previewInitial.introVisible) {
-      await page.evaluate(() => {
-        const doc = document.querySelector('#preview-frame').contentDocument;
-        doc?.querySelector('#intro')?.dispatchEvent(
-          new doc.defaultView.PointerEvent('pointerup', { bubbles: true, pointerType: 'touch' })
-        );
       });
+      await page.$eval('#photo-grid', (element) => element.scrollIntoView({ block: 'center' }));
+      await screenshot(page, 'product-qa-classic-builder.png');
+    } else {
+      const photos8 = await makePhotos(page, photosDir, 8, 'upgrade-a');
+      await upload.uploadFile(...photos8);
+      await page.waitForFunction(() => document.querySelectorAll('.photo').length === 8, { timeout: 120000, polling: 250 });
+      const eight = await page.evaluate(() => ({
+        pins: document.querySelectorAll('.photo-pin').length,
+        heights: [...document.querySelectorAll('.photo-pin')].map((pin) => {
+          const match = (pin.title || '').match(/(\d+)\s*$/);
+          return match ? Number(match[1]) : NaN;
+        }),
+      }));
+      const bands8 = countBands(eight.heights.filter(Number.isFinite));
+      check('4-生成器', 'upgrade 8 张照片自动排成 2 层', eight.pins === 8 && bands8.low === 4 && bands8.high === 4 && bands8.mid === 0, JSON.stringify(bands8));
+
+      const photos16 = await makePhotos(page, photosDir, 16, 'upgrade-b');
+      await upload.uploadFile(...photos16);
+      await page.waitForFunction(() => document.querySelectorAll('.photo').length === 24, { timeout: 150000, polling: 250 });
+      const full = await page.evaluate(() => ({
+        tiles: document.querySelectorAll('.photo').length,
+        pins: document.querySelectorAll('.photo-pin').length,
+        heights: [...document.querySelectorAll('.photo-pin')].map((pin) => {
+          const match = (pin.title || '').match(/(\d+)\s*$/);
+          return match ? Number(match[1]) : NaN;
+        }),
+        hint: document.querySelector('#photo-hint')?.textContent?.trim() || '',
+        addDisabled: document.querySelector('#photo-add')?.disabled === true,
+        layoutHidden: document.querySelector('#photo-layout')?.hidden === true,
+      }));
+      const bands24 = countBands(full.heights.filter(Number.isFinite));
+      check('4-生成器', 'upgrade 24 张照片上限与 3 层自动排布', full.tiles === 24 && full.pins === 24 && full.hint.includes('已放满 24 张') && full.addDisabled && !full.layoutHidden && bands24.low === 8 && bands24.mid === 8 && bands24.high === 8, JSON.stringify(bands24));
+
+      await page.$eval('.photo input[data-action="caption"]', (element) => {
+        element.value = '测试照片';
+        element.dispatchEvent(new Event('input', { bubbles: true }));
+      });
+      await page.$eval('#photo-stage', (element) => element.scrollIntoView({ block: 'center' }));
       await page.waitForFunction(
         () => {
-          try {
-            return Boolean(document.querySelector('#preview-frame')?.contentDocument?.body?.classList.contains('ready'));
-          } catch {
-            return false;
-          }
+          const pin = document.querySelector('.photo-pin[data-index="0"]');
+          return Boolean(pin && pin.getBoundingClientRect().width > 0);
         },
-        { timeout: 30000, polling: 200 }
+        { timeout: 15000, polling: 100 }
       );
-      await sleep(800);
-    }
-    const previewReady = await page.evaluate(() => {
-      const frame = document.querySelector('#preview-frame');
-      const doc = frame.contentDocument;
-      const canvas = doc.querySelector('#scene') || doc.querySelector('canvas');
-      const config = JSON.parse(doc.querySelector('#gift-config')?.textContent || 'null');
-      return {
-        ready: Boolean(doc.body?.classList.contains('ready')),
-        canvasWidth: canvas?.width || 0,
-        canvasHeight: canvas?.height || 0,
-        recipient: config?.recipient || '',
-        photos: Array.isArray(config?.photos) ? config.photos.length : -1,
-        theme: config?.theme ?? -1,
-        title: config?.title || '',
-      };
-    });
-    evidence[`preview-${tier}`] = { previewInitial, previewReady };
-    check('3-运行-builder', `${tier} 预览画面正常渲染`, previewReady.ready && previewReady.canvasWidth > 100 && previewReady.canvasHeight > 100, `${previewReady.canvasWidth}x${previewReady.canvasHeight}`);
-    check('3-运行-builder', `${tier} 预览注入表单/照片/主题`, previewReady.recipient === '测试收礼人' && previewReady.title === '献给测试收礼人的圣诞树' && previewReady.photos === 1 && previewReady.theme === 2, JSON.stringify(previewReady));
-    check('3-运行-builder', `${tier} 预览状态层收起且使用完整模板`, previewInitial.statusHidden && previewInitial.srcdocLength > 100000, String(previewInitial.srcdocLength));
-    await screenshot(page, `product-qa-${tier}-preview.png`);
-    await page.click('#btn-close-preview');
-    await page.waitForFunction(
-      () => document.querySelector('#preview')?.hidden && document.querySelector('#preview-frame')?.getAttribute('srcdoc') === null,
-      { timeout: 15000 }
-    );
-    check('3-运行-builder', `${tier} 预览可正常关闭`, true);
-    check('3-运行-builder', `${tier} 预览阶段无控制台错误`, tracker.errors.length === 0, tracker.errors.slice(0, 3).join('；'));
-    check('3-运行-builder', `${tier} 预览阶段无 404/失败资源`, tracker.failed.length === 0, tracker.failed.slice(0, 3).join('；'));
-    runtimeErrors.push(...tracker.errors, ...tracker.failed);
-    tracker.errors.length = 0;
-    tracker.failed.length = 0;
-
-    const downloadDir = path.join(workDir, 'downloads');
-    await fs.mkdir(downloadDir, { recursive: true });
-    const client = await page.createCDPSession();
-    await client.send('Page.setDownloadBehavior', { behavior: 'allow', downloadPath: downloadDir });
-    const beforeFiles = new Set();
-
-    await page.click('#btn-generate');
-    await page.waitForSelector('#pay:not([hidden])', { timeout: 15000 });
-    const payMethodState = await page.evaluate(() => ({
-      methodVisible: !document.querySelector('#pay-step-method').hidden,
-      confirmHidden: document.querySelector('#pay-step-confirm').hidden,
-      price: document.querySelector('#pay-step-method [data-price]')?.textContent?.trim() || '',
-      inputs: document.querySelectorAll('#pay input, #pay textarea, #pay select').length,
-      overflow: document.documentElement.scrollWidth > window.innerWidth + 2,
-    }));
-    check('3-运行-builder', `${tier} 支付层先显示支付方式与固定 ¥5.20`, payMethodState.methodVisible && payMethodState.confirmHidden && payMethodState.price === '¥5.20', JSON.stringify(payMethodState));
-    check('3-运行-builder', `${tier} 支付层无金额输入框`, payMethodState.inputs === 0, String(payMethodState.inputs));
-    check('3-运行-builder', `${tier} 支付弹层无横向溢出`, !payMethodState.overflow);
-    await screenshot(page, `product-qa-${tier}-pay.png`);
-
-    await page.click('[data-method="wechat"]');
-    await page.waitForSelector('#pay-step-confirm:not([hidden])', { timeout: 10000 });
-    await page.waitForFunction(
-      () => !document.querySelector('#btn-paid').disabled && document.querySelector('#pay-qr-status')?.textContent?.includes('演示模式'),
-      { timeout: 15000 }
-    );
-    const wechatState = await page.evaluate(() => ({
-      instruction: document.querySelector('#pay-instruction')?.textContent?.trim() || '',
-      status: document.querySelector('#pay-qr-status')?.textContent?.trim() || '',
-      qrVisible: !document.querySelector('#pay-qr').hidden,
-      paidDisabled: document.querySelector('#btn-paid').disabled,
-    }));
-    check('3-运行-builder', `${tier} 微信确认页显示演示占位且不展示二维码`, wechatState.instruction.includes('微信') && wechatState.status.includes('演示模式') && !wechatState.qrVisible && !wechatState.paidDisabled, JSON.stringify(wechatState));
-    await screenshot(page, `product-qa-${tier}-pay-confirm.png`);
-    await page.click('#btn-pay-back');
-    await page.waitForFunction(() => !document.querySelector('#pay-step-method').hidden, { timeout: 10000 });
-    await page.click('[data-method="alipay"]');
-    await page.waitForSelector('#pay-step-confirm:not([hidden])', { timeout: 10000 });
-    await page.waitForFunction(
-      () => !document.querySelector('#btn-paid').disabled && document.querySelector('#pay-instruction')?.textContent?.includes('支付宝'),
-      { timeout: 10000 }
-    );
-    check('3-运行-builder', `${tier} 支付宝确认页正常`, true);
-    await page.click('#btn-pay-back');
-    await page.waitForFunction(() => !document.querySelector('#pay-step-method').hidden, { timeout: 10000 });
-    await page.click('[data-method="wechat"]');
-    await page.waitForFunction(
-      () => !document.querySelector('#btn-paid').disabled && document.querySelector('#pay-qr-status')?.textContent?.includes('演示模式'),
-      { timeout: 15000 }
-    );
-    await page.click('#btn-paid');
-    await page.waitForSelector('#result:not([hidden])', { timeout: 90000 });
-    const downloadedPath = await waitForNewFile(downloadDir, beforeFiles, (name) => name.endsWith('.html'), 60000);
-    const downloadedBuffer = await fs.readFile(downloadedPath);
-    const downloadedHtml = downloadedBuffer.toString('utf8');
-    const downloadedName = path.basename(downloadedPath);
-    const resultState = await page.evaluate(() => ({
-      text: document.querySelector('#result')?.innerText?.replace(/\s+/g, ' ').trim() || '',
-      meta: document.querySelector('#result-meta')?.textContent?.trim() || '',
-      sub: document.querySelector('.result-sub')?.textContent?.trim() || '',
-    }));
-    await screenshot(page, `product-qa-${tier}-result.png`);
-    const exportedConfig = extractConfig(downloadedHtml);
-    evidence[`download-${tier}`] = {
-      name: downloadedName,
-      bytes: downloadedBuffer.length,
-      resultState,
-      config: exportedConfig ? { ...exportedConfig, photos: exportedConfig.photos?.map((item) => ({ caption: item.caption, srcPrefix: item.src?.slice(0, 30) })) } : null,
-    };
-    check('3-运行-builder', `${tier} 点击“我已完成支付”后完成生成并下载 HTML`, downloadedBuffer.length > 500000 && downloadedName.endsWith('.html'), `${downloadedName} ${downloadedBuffer.length} bytes`);
-    check('3-运行-builder', `${tier} 导出 HTML 注入全部表单字段`, exportedConfig?.recipient === '测试收礼人' && exportedConfig?.title === '献给测试收礼人的圣诞树' && exportedConfig?.subtitle === '这是一棵测试树' && exportedConfig?.message === '圣诞快乐，测试收礼人。' && exportedConfig?.signature === 'To 测试收礼人' && exportedConfig?.theme === 2 && exportedConfig?.photos?.length === 1 && exportedConfig?.photos?.[0]?.caption === '测试照片', JSON.stringify(exportedConfig ? { ...exportedConfig, photos: exportedConfig.photos?.length } : null));
-    check('3-运行-builder', `${tier} 导出照片为本地压缩 JPEG data URL`, Boolean(exportedConfig?.photos?.[0]?.src?.startsWith('data:image/jpeg')));
-    check('3-运行-builder', `${tier} 导出 HTML 无占位符`, !downloadedHtml.includes('__GIFT_CONFIG__'));
-    const exportedPrivacyHits = scanBufferForPrivacy('exported.html', downloadedBuffer);
-    check('3-运行-builder', `${tier} 导出 HTML 无个人/凭据字符串`, exportedPrivacyHits.length === 0, exportedPrivacyHits.slice(0, 3).map((hit) => hit.term).join(', '));
-    const externalTags = [
-      /<script[^>]+\bsrc=/i,
-      /<link[^>]+\brel=["']stylesheet["'][^>]*\bhref=["'](?!data:)/i,
-      /<script[^>]+\btype=["']module["'][^>]*\bsrc=/i,
-    ];
-    check('3-运行-builder', `${tier} 导出 HTML 自包含无外部脚本/样式`, externalTags.every((pattern) => !pattern.test(downloadedHtml)));
-    const resultCopyNeutral =
-      !/发回(?:给)?店主|发给店主|把文件发回/.test(resultState.text) &&
-      /自行部署|自行上传|静态托管|发给对方/.test(resultState.text);
-    check('3-运行-builder', `${tier} 生成结果副文案已中性化（自行部署/发给对方）`, resultCopyNeutral, resultState.sub);
-    const builderPageHtml = await page.content();
-    check('3-运行-builder', `${tier} 页面无“发回店主”商家残留文案`, !/发回(?:给)?店主|发给店主/.test(builderPageHtml));
-    check(
-      '3-运行-builder',
-      `${tier} 结果弹层显示文件大小与收礼人且不误报文件名`,
-      /\d+(?:\.\d+)?\s*(?:KB|MB)/i.test(resultState.text) &&
-        resultState.text.includes('送给 测试收礼人') &&
-        !resultState.text.includes(downloadedName),
-      `${resultState.meta} | ${resultState.sub}`
-    );
-    check('3-运行-builder', `${tier} 生成/支付阶段无控制台错误`, tracker.errors.length === 0, tracker.errors.slice(0, 3).join('；'));
-    check('3-运行-builder', `${tier} 生成/支付阶段无 404/失败资源`, tracker.failed.length === 0, tracker.failed.slice(0, 3).join('；'));
-    check('3-运行-builder', `${tier} 生成/支付阶段无外部资源请求`, tracker.external.length === 0, tracker.external.slice(0, 3).join('；'));
-    check('3-运行-builder', `${tier} demo 模式未请求收款码图片`, !tracker.requests.some((request) => /pay-(?:wechat|alipay)\.png/i.test(request.url)));
-    runtimeErrors.push(...tracker.errors, ...tracker.failed, ...tracker.external);
-
-    const exportContext = await browser.createBrowserContext();
-    const exportPage = await exportContext.newPage();
-    const exportTracker = trackPage(exportPage, 'file:');
-    await exportPage.setViewport(VIEWPORTS.mobile);
-    try {
-      await exportPage.goto(`${pathToFileURL(downloadedPath).href}?intro=0&quality=low&debug=1`, {
-        waitUntil: 'load',
-        timeout: 60000,
+      const pinBox = await (await page.$('.photo-pin[data-index="0"]')).boundingBox();
+      const stageBox = await page.$eval('#photo-stage', (element) => {
+        const rect = element.getBoundingClientRect();
+        return { x: rect.x, y: rect.y, width: rect.width, height: rect.height };
       });
-      await waitForCanvas(exportPage, 60000);
-      const exportState = await exportPage.evaluate(() => {
-        const canvas = document.querySelector('#scene') || document.querySelector('canvas');
-        return {
-          title: document.title,
-          h1: document.querySelector('h1')?.textContent?.trim() || '',
-          recipient: window.__treeDebug?.config?.recipient || '',
-          photos: window.__treeDebug?.photoFrames?.length ?? -1,
-          canvasWidth: canvas?.width || 0,
-          canvasHeight: canvas?.height || 0,
-        };
+      await page.mouse.move(pinBox.x + pinBox.width / 2, pinBox.y + pinBox.height / 2);
+      await page.mouse.down();
+      await page.mouse.move(stageBox.x + stageBox.width * 0.82, stageBox.y + stageBox.height * 0.22, { steps: 6 });
+      await page.mouse.up();
+      const dragged = await page.evaluate(() => ({
+        angle: Number(document.querySelector('#photo-angle')?.value),
+        height: Number(document.querySelector('#photo-height')?.value),
+      }));
+      check('4-生成器', 'upgrade 树形画布拖拽生效', dragged.angle > 25 && dragged.height > 60, JSON.stringify(dragged));
+
+      await page.$eval('#photo-angle', (element) => {
+        element.value = '62';
+        element.dispatchEvent(new Event('input', { bubbles: true }));
       });
-      check('3-运行-builder', `${tier} 导出成品离线打开正常（含照片墙）`, exportState.title === '献给测试收礼人的圣诞树' && exportState.h1 === '献给测试收礼人的圣诞树' && exportState.recipient === '测试收礼人' && exportState.photos === 1 && exportState.canvasWidth > 100, JSON.stringify(exportState));
-      check('3-运行-builder', `${tier} 导出成品离线无控制台错误`, exportTracker.errors.length === 0, exportTracker.errors.slice(0, 3).join('；'));
-      check('3-运行-builder', `${tier} 导出成品离线无外部请求`, exportTracker.external.length === 0, exportTracker.external.slice(0, 3).join('；'));
-      runtimeErrors.push(...exportTracker.errors, ...exportTracker.external);
-      await screenshot(exportPage, `product-qa-${tier}-export.png`);
-    } finally {
-      await exportContext.close().catch(() => {});
+      await page.$eval('#photo-height', (element) => {
+        element.value = '74';
+        element.dispatchEvent(new Event('input', { bubbles: true }));
+      });
+      await page.focus('.photo-pin[data-index="0"]');
+      await page.keyboard.press('ArrowRight');
+      await page.keyboard.down('Shift');
+      await page.keyboard.press('ArrowUp');
+      await page.keyboard.up('Shift');
+      const keyState = await page.evaluate(() => ({
+        angle: Number(document.querySelector('#photo-angle')?.value),
+        height: Number(document.querySelector('#photo-height')?.value),
+        note: document.querySelector('#photo-layout-note')?.textContent || '',
+      }));
+      check('4-生成器', 'upgrade 滑杆与方向键微调生效', keyState.angle === 65 && keyState.height === 84 && keyState.note.includes('偏右'), JSON.stringify(keyState));
+
+      await page.click('#photo-auto-layout');
+      await sleep(150);
+      const autoState = await page.evaluate(() => ({
+        angle: Number(document.querySelector('#photo-angle')?.value),
+        height: Number(document.querySelector('#photo-height')?.value),
+      }));
+      check('4-生成器', 'upgrade 自动排布按钮可重置位置', autoState.angle !== 65 || autoState.height !== 84, JSON.stringify(autoState));
+      await page.$eval('#photo-angle', (element) => {
+        element.value = '62';
+        element.dispatchEvent(new Event('input', { bubbles: true }));
+      });
+      await page.$eval('#photo-height', (element) => {
+        element.value = '74';
+        element.dispatchEvent(new Event('input', { bubbles: true }));
+      });
+      await screenshot(page, 'product-qa-upgrade-layout.png');
     }
-  } finally {
-    await context.close().catch(() => {});
-  }
-}
 
-async function testBuilderTier(tier, dir, browser, tempRoot) {
-  const server = await createStaticServer(dir, '/repo/');
-  servers.push(server);
-  const baseUrl = `${server.origin}/repo/`;
-  try {
-    for (const [name, route] of [
-      ['根页', ''],
-      ['生成器', 'builder/'],
-      ['落地页', 'landing/'],
-    ]) {
-      const response = await fetch(`${baseUrl}${route}`);
-      check('3-运行', `${tier} /repo/${route} HTTP 200`, response.status === 200, String(response.status));
-    }
-    const payConfigResponse = await fetch(`${baseUrl}builder/pay.config.json`);
-    const servedPayConfig = await payConfigResponse.json().catch(() => null);
-    check('3-运行', `${tier} 子路径部署 pay.config 可访问且 demo=true`, payConfigResponse.status === 200 && servedPayConfig?.demo === true && Number(servedPayConfig?.price) === 5.2, JSON.stringify(servedPayConfig));
-
-    for (const [viewportName, viewport] of Object.entries(VIEWPORTS)) {
-      const context = await browser.createBrowserContext();
-      const page = await context.newPage();
-      const tracker = trackPage(page, server.origin);
-      await page.setViewport(viewport);
-      try {
-        await page.goto(`${baseUrl}?intro=0&quality=low&debug=1`, { waitUntil: 'load', timeout: 60000 });
-        await waitForCanvas(page, 90000);
-        const state = await page.evaluate(() => {
-          const canvas = document.querySelector('#scene') || document.querySelector('canvas');
-          return {
-            title: document.title,
-            h1: document.querySelector('h1')?.textContent?.trim() || '',
-            recipient: window.__treeDebug?.config?.recipient || '',
-            canvasWidth: canvas?.width || 0,
-            canvasHeight: canvas?.height || 0,
-          };
-        });
-        check('3-运行', `${tier} 根页 ${viewportName} 标题/配置中立`, state.title === '献给最特别的你' && state.h1 === '献给最特别的你' && state.recipient === '最特别的你', JSON.stringify(state));
-        check('3-运行', `${tier} 根页 ${viewportName} canvas 正常`, state.canvasWidth > 100 && state.canvasHeight > 100, `${state.canvasWidth}x${state.canvasHeight}`);
-        await checkPageBasics(page, tracker, '3-运行', `${tier} 根页 ${viewportName}`, { checkImages: false });
-        await screenshot(page, `product-qa-${tier}-root-${viewportName}.png`);
-        resetTracker(tracker);
-
-        await page.goto(`${baseUrl}landing/`, { waitUntil: 'load', timeout: 60000 });
-        const landing = await page.evaluate(() => ({
-          title: document.title,
-          h1: document.querySelector('h1')?.textContent?.replace(/\s+/g, ' ').trim() || '',
-          body: document.body.innerText,
-          placeholders: {
-            brand: document.body.innerText.includes('【你的品牌名】'),
-            price: document.body.innerText.includes('【你的价格】'),
-            contact: document.body.innerText.includes('【你的联系方式】'),
-            payment: document.body.innerText.includes('【你的收款方式】'),
-          },
-          legacyContactPlaceholder: document.body.innerText.includes('【替换为你的微信】'),
-          styles: (() => {
-            const sheets = Array.from(document.styleSheets);
-            const accessibleSheetCount = sheets.filter((sheet) => {
-              try {
-                return sheet.cssRules.length > 0;
-              } catch {
-                return true;
-              }
-            }).length;
-            const hero = document.querySelector('.hero');
-            const priceGrid = document.querySelector('.price-grid');
-            const priceCard = document.querySelector('.price-card');
-            const siteHead = document.querySelector('.site-head');
-            const nav = document.querySelector('.head-nav');
-            const trackCount = (element, property) => {
-              const value = element ? getComputedStyle(element)[property] : '';
-              return value ? value.trim().split(/\s+/).filter(Boolean).length : 0;
-            };
-            return {
-              stylesheetCount: sheets.length,
-              accessibleSheetCount,
-              linkedStyles: Array.from(document.querySelectorAll('link[rel="stylesheet"]')).map(
-                (link) => link.getAttribute('href') || ''
-              ),
-              bodyBackgroundImage: getComputedStyle(document.body).backgroundImage,
-              heroDisplay: hero ? getComputedStyle(hero).display : '',
-              heroColumns: trackCount(hero, 'gridTemplateColumns'),
-              priceGridDisplay: priceGrid ? getComputedStyle(priceGrid).display : '',
-              priceGridColumns: trackCount(priceGrid, 'gridTemplateColumns'),
-              priceCardRadius: priceCard ? getComputedStyle(priceCard).borderRadius : '',
-              headPosition: siteHead ? getComputedStyle(siteHead).position : '',
-              navDisplay: nav ? getComputedStyle(nav).display : '',
-            };
-          })(),
-        }));
-        await checkPageBasics(page, tracker, '3-运行', `${tier} 落地页 ${viewportName}`);
-        await screenshot(page, `product-qa-${tier}-landing-${viewportName}.png`);
-        const oldPrice520 = landing.body.match(/5\.20/g) || [];
-        const oldPrice699 = landing.body.match(/69\.9/g) || [];
-        const oldPrice99 = landing.body.match(/¥\s*99(?!\d)/g) || [];
-        const oldContact = landing.body.match(/加微信|微信咨询|扫码加微信|【替换为你的微信】/g) || [];
-        const oldService = landing.body.match(/24\s*小时|2\s*次修改|专属链接|发给我上线|二维码/g) || [];
-        const templateDisclosure = /落地页模板|模板占位|替换占位符/.test(landing.body) && landing.title.includes('模板');
-        const noAutoPublish = /不会[^\n。]{0,24}自动发布|不会自动生成链接|自行上传|自行部署|静态托管/.test(landing.body);
-        const expectedHeroColumns = viewportName === 'mobile' ? 1 : 2;
-        const expectedPriceColumns = viewportName === 'mobile' ? 1 : 3;
-        const landingStylesApplied =
-          landing.styles.stylesheetCount >= 1 &&
-          landing.styles.accessibleSheetCount >= 1 &&
-          landing.styles.linkedStyles.some((href) => href.includes('landing.css')) &&
-          landing.styles.bodyBackgroundImage !== 'none' &&
-          landing.styles.heroDisplay === 'grid' &&
-          landing.styles.heroColumns === expectedHeroColumns &&
-          landing.styles.priceGridDisplay === 'grid' &&
-          landing.styles.priceGridColumns === expectedPriceColumns &&
-          landing.styles.priceCardRadius === '20px' &&
-          landing.styles.headPosition === 'sticky' &&
-          landing.styles.navDisplay === (viewportName === 'mobile' ? 'none' : 'flex');
-        evidence[`landing-${tier}-${viewportName}`] = {
-          title: landing.title,
-          h1: landing.h1,
-          placeholders: landing.placeholders,
-          legacyContactPlaceholder: landing.legacyContactPlaceholder,
-          oldPrice520: oldPrice520.length,
-          oldPrice699: oldPrice699.length,
-          oldPrice99: oldPrice99.length,
-          oldContact: [...new Set(oldContact)],
-          oldService: [...new Set(oldService)],
-          templateDisclosure,
-          noAutoPublish,
-          styles: landing.styles,
-          landingStylesApplied,
-          bodySample: landing.body.replace(/\s+/g, ' ').slice(0, 2400),
-        };
-        check(
-          '3-运行',
-          `${tier} 落地页 ${viewportName} 独立 CSS 加载且布局生效`,
-          landingStylesApplied,
-          `sheets=${landing.styles.stylesheetCount}/${landing.styles.accessibleSheetCount}，links=${landing.styles.linkedStyles.join(',')}，hero=${landing.styles.heroDisplay}/${landing.styles.heroColumns}列，price=${landing.styles.priceGridDisplay}/${landing.styles.priceGridColumns}列，card=${landing.styles.priceCardRadius}，head=${landing.styles.headPosition}，nav=${landing.styles.navDisplay}`
-        );
-        if (viewportName === 'mobile') {
-          check(
-            '4-文案',
-            `${tier} 包内落地页为中性模板且无旧价格/联系方式/服务承诺残留`,
-            oldPrice520.length === 0 &&
-              oldPrice699.length === 0 &&
-              oldPrice99.length === 0 &&
-              oldContact.length === 0 &&
-              oldService.length === 0 &&
-              !landing.legacyContactPlaceholder &&
-              Object.values(landing.placeholders).every(Boolean) &&
-              templateDisclosure &&
-              noAutoPublish,
-            `5.20×${oldPrice520.length}，69.9×${oldPrice699.length}，99×${oldPrice99.length}，旧联系方式×${oldContact.length}，旧服务承诺×${oldService.length}，占位符=${JSON.stringify(landing.placeholders)}，模板声明=${templateDisclosure}，非自动发布=${noAutoPublish}`
-          );
-        }
-        resetTracker(tracker);
-
-        await page.goto(`${baseUrl}builder/`, { waitUntil: 'load', timeout: 60000 });
-        await page.waitForSelector('#builder-form', { timeout: 15000 });
-        await page.waitForFunction(
-          () => document.querySelector('#btn-generate-label')?.textContent?.includes('5.20'),
-          { timeout: 15000 }
-        );
-        await checkPageBasics(page, tracker, '3-运行', `${tier} 生成器 ${viewportName}`);
-        await screenshot(page, `product-qa-${tier}-builder-${viewportName}.png`);
-      } finally {
-        await context.close().catch(() => {});
-      }
-    }
-    if (tier === 'commercial') {
-      await runBuilderFlow(dir, browser, server, tier);
-    } else {
-      await runProBuilderSmoke(browser, server);
-    }
-  } finally {
-    servers.splice(servers.indexOf(server), 1);
-    await new Promise((resolve) => server.server.close(resolve));
-  }
-}
-
-async function runProBuilderSmoke(browser, server) {
-  const context = await browser.createBrowserContext();
-  const page = await context.newPage();
-  const tracker = trackPage(page, server.origin);
-  await page.setViewport(VIEWPORTS.mobile);
-  try {
-    await page.goto(`${server.origin}/repo/builder/`, { waitUntil: 'load', timeout: 60000 });
-    await page.waitForSelector('#builder-form', { timeout: 15000 });
-    await page.waitForFunction(
-      () => document.querySelector('#btn-generate-label')?.textContent?.includes('5.20'),
-      { timeout: 15000 }
-    );
-    await setInput(page, '#recipient', '测试收礼人');
     await page.click('#btn-preview');
     await page.waitForSelector('#preview:not([hidden])', { timeout: 30000 });
     await page.waitForFunction(
@@ -1256,898 +834,287 @@ async function runProBuilderSmoke(browser, server) {
         try {
           const doc = frame.contentDocument;
           const canvas = doc?.querySelector('#scene') || doc?.querySelector('canvas');
+          const ready = Boolean(doc?.body?.classList.contains('ready'));
           const intro = doc?.querySelector('#intro');
-          return Boolean(canvas && canvas.width > 100 && canvas.height > 100 && (doc.body?.classList.contains('ready') || (intro && !intro.classList.contains('opening'))));
+          const introVisible = Boolean(intro && !intro.classList.contains('opening'));
+          const statusHidden = Boolean(document.querySelector('#preview-status')?.hidden);
+          return Boolean(canvas && canvas.width > 100 && canvas.height > 100 && (ready || introVisible) && statusHidden);
         } catch {
           return false;
         }
       },
-      { timeout: 90000, polling: 300 }
+      { timeout: 120000, polling: 300 }
     );
     const preview = await page.evaluate(() => {
       const frame = document.querySelector('#preview-frame');
       const doc = frame.contentDocument;
       const canvas = doc.querySelector('#scene') || doc.querySelector('canvas');
-      const config = JSON.parse(doc.querySelector('#gift-config')?.textContent || 'null');
+      let config = null;
+      try {
+        config = JSON.parse(doc.querySelector('#gift-config')?.textContent || 'null');
+      } catch {
+        config = null;
+      }
       return {
+        ready: Boolean(doc.body?.classList.contains('ready')),
         width: canvas?.width || 0,
         height: canvas?.height || 0,
+        statusHidden: Boolean(document.querySelector('#preview-status')?.hidden),
+        photos: Array.isArray(config?.photos) ? config.photos.length : -1,
+        theme: config?.theme ?? -1,
         recipient: config?.recipient || '',
       };
     });
-    check('3-运行-pro', 'pro 生成器预览正常并注入称呼', preview.width > 100 && preview.height > 100 && preview.recipient === '测试收礼人', JSON.stringify(preview));
-    await screenshot(page, 'product-qa-pro-preview.png');
-    await page.click('#btn-close-preview');
-    await page.waitForFunction(
-      () => document.querySelector('#preview')?.hidden && document.querySelector('#preview-frame')?.getAttribute('srcdoc') === null,
-      { timeout: 15000 }
-    );
-    await page.click('#btn-generate');
-    await page.waitForSelector('#pay:not([hidden])', { timeout: 15000 });
-    const pay = await page.evaluate(() => ({
-      price: document.querySelector('#pay-step-method [data-price]')?.textContent?.trim() || '',
-      methods: document.querySelectorAll('.pay-method').length,
-    }));
-    check('3-运行-pro', 'pro 支付层显示 ¥5.20 与双方式', pay.price === '¥5.20' && pay.methods === 2, JSON.stringify(pay));
-    await page.click('[data-method="wechat"]');
-    await page.waitForSelector('#pay-step-confirm:not([hidden])', { timeout: 10000 });
-    await page.waitForFunction(
-      () => !document.querySelector('#btn-paid').disabled && document.querySelector('#pay-qr-status')?.textContent?.includes('演示模式'),
-      { timeout: 15000 }
-    );
-    const demoState = await page.evaluate(() => ({
-      status: document.querySelector('#pay-qr-status')?.textContent?.trim() || '',
-      qrVisible: !document.querySelector('#pay-qr').hidden,
-      paidDisabled: document.querySelector('#btn-paid').disabled,
-    }));
-    check('3-运行-pro', 'pro 默认 demo=true 缺收款码时显示演示占位', demoState.status.includes('演示模式') && !demoState.qrVisible && !demoState.paidDisabled, JSON.stringify(demoState));
-    await screenshot(page, 'product-qa-pro-pay-confirm.png');
-    check('3-运行-pro', 'pro 生成器运行无控制台错误', tracker.errors.length === 0, tracker.errors.slice(0, 3).join('；'));
-    check('3-运行-pro', 'pro 生成器运行无 404/失败资源', tracker.failed.length === 0, tracker.failed.slice(0, 3).join('；'));
-    runtimeErrors.push(...tracker.errors, ...tracker.failed);
-  } finally {
-    await context.close().catch(() => {});
-  }
-}
-
-async function testCommercialBuild(dir) {
-  const originalTemplateHash = await sha256File(path.join(dir, 'builder', 'template.html'));
-  const tempModules = path.join(dir, 'node_modules');
-  for (const dependency of ['esbuild', '@esbuild', 'three']) {
-    const source = path.join(ROOT, 'node_modules', dependency);
-    const destination = path.join(tempModules, dependency);
-    check('3-构建', `构建依赖可用：${dependency}`, await exists(source), source);
-    if (await exists(source)) await copyDirectory(source, destination);
-  }
-
-  const single = spawnSync(process.execPath, ['scripts/build-single.mjs'], {
-    cwd: dir,
-    encoding: 'utf8',
-    timeout: 120000,
-    windowsHide: true,
-  });
-  const builder = spawnSync(process.execPath, ['scripts/build-builder.mjs'], {
-    cwd: dir,
-    encoding: 'utf8',
-    timeout: 120000,
-    windowsHide: true,
-  });
-  check('3-构建', 'commercial 临时副本 build-single.mjs 运行成功', single.status === 0, (single.stderr || single.stdout || '').trim());
-  check('3-构建', 'commercial 临时副本 build-builder.mjs 运行成功', builder.status === 0, (builder.stderr || builder.stdout || '').trim());
-  if (single.status !== 0 || builder.status !== 0) return;
-  const singlePath = path.join(dir, 'dist', 'single.html');
-  const templatePath = path.join(dir, 'builder', 'template.html');
-  const singleBuffer = await fs.readFile(singlePath);
-  const templateBuffer = await fs.readFile(templatePath);
-  const singleHash = sha256(singleBuffer);
-  const templateHash = sha256(templateBuffer);
-  const html = singleBuffer.toString('utf8');
-  evidence['build-commercial'] = {
-    originalTemplateHash,
-    singleHash,
-    templateHash,
-    bytes: singleBuffer.length,
-    matchesPackaged: templateHash === originalTemplateHash,
-  };
-  check('3-构建', 'build-single 产物存在且大小完整', singleBuffer.length > 500000, `${singleBuffer.length} bytes`);
-  check('3-构建', 'build-single 与 build-builder 产物哈希一致', singleHash === templateHash, `${singleHash} / ${templateHash}`);
-  check('3-构建', '重建模板与包内模板一致', templateHash === originalTemplateHash, `${templateHash} / ${originalTemplateHash}`);
-  check('3-构建', '重建产物 gift-config 存在且无占位符', Boolean(extractConfig(html)) && !html.includes('__GIFT_CONFIG__'));
-  const rebuiltPrivacyHits = scanBufferForPrivacy('rebuilt-single.html', singleBuffer);
-  check('3-构建', '重建产物无个人/凭据字符串', rebuiltPrivacyHits.length === 0, rebuiltPrivacyHits.slice(0, 3).map((hit) => hit.term).join(', '));
-}
-
-async function testProExtras(dir, commercialPaths) {
-  const paths = new Set((await listFiles(dir)).map((file) => file.relative));
-  const missingFromCommercial = [...commercialPaths].filter((relative) => !paths.has(relative));
-  check(
-    '1-结构',
-    'pro 包含 commercial 的全部文件',
-    missingFromCommercial.length === 0,
-    missingFromCommercial.slice(0, 8).join(', ')
-  );
-  const proLicense = await fs.readFile(path.join(dir, 'docs', '授权说明.md'), 'utf8');
-  const proReadme = await fs.readFile(path.join(dir, 'README-买家版.md'), 'utf8');
-  const updateDoc = await fs.readFile(path.join(dir, 'docs', '一年更新说明.md'), 'utf8');
-  const opsDoc = await fs.readFile(path.join(dir, 'docs', '运营与上架指南.md'), 'utf8');
-  const marketingGuide = await fs.readFile(path.join(dir, 'marketing', '使用说明.md'), 'utf8');
-  const forbiddenSection = (proLicense.split(/^##\s*三、不允许/m)[1] || '').split(/^##\s/m)[0];
-  const contradictoryPermissionLines = forbiddenSection
-    .split(/\r?\n/)
-    .map((line) => line.trim())
-    .filter((line) => /允许/.test(line) && !/不允许|不得允许|禁止/.test(line));
-  evidence['pro-license'] = {
-    forbiddenSection: forbiddenSection.trim(),
-    contradictoryPermissionLines,
-  };
-  check('4-文案', 'pro 授权允许多客户/多站点并禁止转售源包', /多个客户/.test(proLicense) && /多个独立实例|多个独立站点/.test(proLicense) && /不得.*转售|不允许.*转售/.test(proLicense));
-  check(
-    '4-文案',
-    'pro 授权“不允许”章节无允许转售源包的矛盾条款',
-    Boolean(forbiddenSection.trim()) && contradictoryPermissionLines.length === 0,
-    contradictoryPermissionLines.join(' | ') || '无矛盾条款'
-  );
-  check('4-文案', 'pro 一年更新说明明确 12 个月及不包含项', /12 个月|一年/.test(updateDoc) && /不包含/.test(updateDoc));
-  check(
-    '4-文案',
-    'pro 运营指南与内容包使用说明提及 39.9/129/299',
-    ['39.9', '129', '299'].every((price) => opsDoc.includes(price)) &&
-      ['39.9', '129', '299'].every((price) => marketingGuide.includes(price)),
-    `README 是否含价格：${['39.9', '129', '299'].every((price) => proReadme.includes(price))}`
-  );
-  check('4-文案', 'pro 内容包使用说明存在且明确可按需修改示例', marketingGuide.length > 100 && /示例|修改/.test(marketingGuide));
-  const marketingDir = path.join(dir, 'marketing', 'product');
-  let shotsHits = [];
-  let privacyHits = [];
-  const packagedFiveTwentyHits = {};
-  for (const name of PRO_MARKETING_FILES) {
-    const content = await fs.readFile(path.join(marketingDir, name), 'utf8');
-    if (content.includes('shots/')) shotsHits.push(name);
-    PRIVACY_PATTERN.lastIndex = 0;
-    if (PRIVACY_PATTERN.test(content)) privacyHits.push(name);
-    PRIVACY_PATTERN.lastIndex = 0;
-    const skuHits = findFiveTwentySkuHits(content);
-    if (skuHits.length) packagedFiveTwentyHits[name] = skuHits;
-  }
-  evidence['pro-marketing'] = { shotsHits, privacyHits, packagedFiveTwentyHits };
-  check('1-结构', 'pro 营销六件套已移除内部 shots 路径', shotsHits.length === 0, shotsHits.join(', '));
-  check('2-隐私', 'pro 营销六件套无个人字符串', privacyHits.length === 0, privacyHits.join(', '));
-  check(
-    '4-文案',
-    'pro 包内营销六件套不把 5.20 写成可购买的单份 SKU',
-    Object.keys(packagedFiveTwentyHits).length === 0,
-    Object.keys(packagedFiveTwentyHits).join('、') || '未把 5.20 写成售卖档位'
-  );
-  const script7 = await fs.readFile(path.join(marketingDir, '7条短视频脚本.md'), 'utf8');
-  const script30 = await fs.readFile(path.join(marketingDir, '30秒演示视频脚本.md'), 'utf8');
-  check('4-文案', 'pro 短视频脚本包含三档价格口径', ['39.9', '129', '299'].every((price) => script7.includes(price) && script30.includes(price)));
-}
-
-function findPositiveTerms(text, terms) {
-  const hits = [];
-  for (const term of terms) {
-    let cursor = 0;
-    while ((cursor = text.indexOf(term, cursor)) >= 0) {
-      const before = text.slice(Math.max(0, cursor - 28), cursor);
-      const after = text.slice(cursor + term.length, cursor + term.length + 28);
-      if (!isDisclaimedHit(text, cursor, term.length)) {
-        hits.push({
-          term,
-          snippet: `${before.replace(/\s+/g, ' ')}【${term}】${after.replace(/\s+/g, ' ')}`,
-        });
-      }
-      cursor += term.length;
+    check('4-生成器', `${tier.key} 离线预览注入 ${tier.maxPhotos} 张照片与主题`, preview.statusHidden && preview.width > 100 && preview.height > 100 && preview.photos === tier.maxPhotos && preview.theme === 2 && preview.recipient === '测试收礼人', JSON.stringify(preview));
+    if (!preview.ready) {
+      await page.evaluate(() => {
+        const doc = document.querySelector('#preview-frame').contentDocument;
+        const intro = doc?.querySelector('#intro');
+        if (intro) intro.dispatchEvent(new doc.defaultView.PointerEvent('pointerup', { bubbles: true, pointerType: 'touch' }));
+      });
+      await page.waitForFunction(
+        () => {
+          try {
+            return Boolean(document.querySelector('#preview-frame').contentDocument?.body?.classList.contains('ready'));
+          } catch {
+            return false;
+          }
+        },
+        { timeout: 120000, polling: 250 }
+      );
     }
-  }
-  return hits;
-}
+    check('4-生成器', `${tier.key} 离线预览正片就绪`, true);
+    if (tier.key === 'upgrade') await screenshot(page, 'product-qa-upgrade-preview.png');
+    await page.click('#btn-close-preview');
+    await page.waitForFunction(() => document.querySelector('#preview')?.hidden === true, { timeout: 20000 });
+    check('4-生成器', `${tier.key} 生成器/预览无控制台错误/失败资源/外部请求`, tracker.errors.length === 0 && tracker.failed.length === 0 && tracker.external.length === 0, [...tracker.errors, ...tracker.failed, ...tracker.external].slice(0, 3).join('；'));
+    runtimeErrors.push(...tracker.errors, ...tracker.failed, ...tracker.external);
+    tracker.clear();
 
-function isDisclaimedHit(text, cursor, termLength) {
-  const before = text.slice(Math.max(0, cursor - 28), cursor);
-  const after = text.slice(cursor + termLength, cursor + termLength + 28);
-  if (DISCLAIMER_MARKERS.test(before) || DISCLAIMER_MARKERS.test(after)) return true;
-  const clauseStartCandidates = [-1, '。', '；', ';', '！', '!', '？', '?'].map((separator) =>
-    separator === -1 ? text.lastIndexOf('\n', cursor - 1) : text.lastIndexOf(separator, cursor - 1)
-  );
-  const clauseStart = Math.max(...clauseStartCandidates) + 1;
-  const clausePrefix = text.slice(clauseStart, cursor);
-  return /(?:不写|不宣称|不承诺|不宣传|禁止|不得|不要|避免|不会|不提供)[^。；;，,\n]{0,100}$/.test(clausePrefix);
-}
-
-function findFiveTwentySkuHits(text) {
-  const hits = [];
-  for (const line of text.split(/\r?\n/)) {
-    if (!/5\.20/.test(line)) continue;
-    if (!/(?:单份|体验价|够用|价格锚点|vs|对比)/i.test(line)) continue;
-    let cursor = 0;
-    while ((cursor = line.indexOf('5.20', cursor)) >= 0) {
-      const before = line.slice(Math.max(0, cursor - 24), cursor);
-      const after = line.slice(cursor + 4, cursor + 4 + 24);
-      if (!DISCLAIMER_MARKERS.test(before) && !DISCLAIMER_MARKERS.test(after)) {
-        hits.push(line.trim());
+    await page.evaluate(() => {
+      window.__payObserved = false;
+      const pay = document.querySelector('#pay');
+      if (pay) {
+        const checkPay = () => {
+          if (!pay.hidden) window.__payObserved = true;
+        };
+        new MutationObserver(checkPay).observe(pay, {
+          attributes: true,
+          attributeFilter: ['hidden', 'style', 'class'],
+        });
+        checkPay();
+      }
+    });
+    const client = await page.createCDPSession();
+    await client.send('Page.setDownloadBehavior', { behavior: 'allow', downloadPath: downloadDir });
+    const before = new Set(await fs.readdir(downloadDir));
+    await page.click('#btn-generate');
+    let outcome = 'timeout';
+    for (let attempt = 0; attempt < 180; attempt += 1) {
+      const state = await page.evaluate(() => ({
+        payOpen: !document.querySelector('#pay')?.hidden,
+        resultOpen: !document.querySelector('#result')?.hidden,
+      }));
+      if (state.payOpen) {
+        outcome = 'pay';
         break;
       }
-      cursor += 4;
+      if (state.resultOpen) {
+        outcome = 'result';
+        break;
+      }
+      await sleep(500);
     }
-  }
-  return hits;
-}
-
-const EXPECTED_TIERS = {
-  starter: { label: '模板包', price: '39.9', titleToken: '模板包' },
-  commercial: { label: '商用版', price: '129', titleToken: '商用版' },
-  pro: { label: '创业版', price: '299', titleToken: '创业版' },
-};
-const TIER_LABEL_TO_KEY = {
-  模板包: 'starter',
-  商用版: 'commercial',
-  创业版: 'pro',
-};
-const PRODUCT_URL_PATTERN = /^https:\/\/zhuankuai\.com\/o\/bread\/[A-Za-z0-9_{}-]+$/;
-const STORE_URL_PATTERN = /^https:\/\/zhuankuai\.com\/o\/(?!bread\/)[A-Za-z0-9_{}-]+$/;
-
-function countSellerPlaceholders(text) {
-  return (text.match(/【替换[^】]*】/g) || []).length;
-}
-
-function mapSellerCards(cards) {
-  const mapped = {};
-  for (const card of cards) {
-    const tier = card.tier || TIER_LABEL_TO_KEY[card.plan];
-    if (tier) mapped[tier] = card;
-  }
-  return mapped;
-}
-
-async function fetchTextWithRetry(url, attempts = 2) {
-  let lastError;
-  for (let attempt = 0; attempt < attempts; attempt += 1) {
-    try {
-      const response = await fetch(url, {
-        method: 'GET',
-        redirect: 'follow',
-        headers: { 'user-agent': 'Mozilla/5.0 (compatible; XDTreeQA/1.0)' },
-        signal: AbortSignal.timeout(25000),
-      });
-      const text = await response.text();
-      return { ok: response.ok, status: response.status, text };
-    } catch (error) {
-      lastError = error;
-      if (attempt < attempts - 1) await sleep(800);
-    }
-  }
-  throw lastError || new Error('request failed');
-}
-
-async function collectSellerPageInfo(page) {
-  return page.evaluate(() => {
-    const normalize = (value) => (value || '').replace(/\s+/g, ' ').trim();
-    const externalBuyLinks = Array.from(document.querySelectorAll('a[href]'))
-      .map((node) => ({
-        text: normalize(node.textContent),
-        ariaLabel: node.getAttribute('aria-label') || '',
-        href: node.getAttribute('href') || '',
-        tier: node.getAttribute('data-tier') || '',
-        className: typeof node.className === 'string' ? node.className : '',
-        section: node.closest('section')?.id || '',
-      }))
-      .filter((item) => /^https?:\/\//i.test(item.href));
-    const cardSelector = document.querySelector('.price-card') ? '.price-card' : '.plan-card';
-    const cards = Array.from(document.querySelectorAll(cardSelector)).map((card) => {
-      const link = card.querySelector('a[href]');
-      return {
-        plan: normalize(card.querySelector('h3, .plan')?.textContent),
-        price: normalize(card.querySelector('.price, .plan-price')?.textContent),
-        tier: link?.getAttribute('data-tier') || '',
-        href: link?.getAttribute('href') || '',
-      };
-    });
-    const navCta = document.querySelector('.nav-cta, .site-head .btn')?.getAttribute('href') || '';
-    const heroCta =
-      document.querySelector('.hero-actions a.btn-primary, .hero-actions a.btn')?.getAttribute('href') || '';
-    const finalCta =
-      document.querySelector('#buy .cta-actions a.btn-primary, #buy .cta-actions a.btn')?.getAttribute('href') || '';
-    const builderLinks = Array.from(document.querySelectorAll('[data-builder-link]')).map((node) => ({
-      raw: node.getAttribute('href') || '',
-      resolved: node.href,
+    const result = await page.evaluate(() => ({
+      payHidden: document.querySelector('#pay')?.hidden === true,
+      payObserved: window.__payObserved === true,
+      resultOpen: !document.querySelector('#result')?.hidden,
+      sub: document.querySelector('.result-sub')?.textContent?.trim() || '',
+      bodyText: document.body.innerText,
     }));
-    const internalBroken = Array.from(document.querySelectorAll('a[href^="#"]'))
-      .map((node) => node.getAttribute('href'))
-      .filter((href) => href && href.length > 1 && !document.querySelector(href));
-    return {
-      title: document.title,
-      h1: normalize(document.querySelector('h1')?.textContent),
-      placeholderCount: (document.documentElement.outerHTML.match(/【替换[^】]*】/g) || []).length,
-      cards,
-      externalBuyLinks,
-      navCta,
-      heroCta,
-      finalCta,
-      builderLinks,
-      internalBroken,
-    };
-  });
-}
+    check('4-生成器', `${tier.key} 已付费包生成时不弹二次支付层`, outcome === 'result' && result.payHidden && !result.payObserved && result.resultOpen, outcome);
+    check('4-生成器', `${tier.key} 结果弹层文案准确且无 5.20`, result.sub === '文件已开始下载，可自行部署或发给对方。' && !/5\.20/.test(result.bodyText), result.sub);
+    await screenshot(page, `product-qa-${tier.key}-result.png`);
 
-function scanCopyTerms(rootDir) {
-  const files = [];
-  const hits = [];
-  const positiveHits = [];
-  async function walk(dir) {
-    const entries = await fs.readdir(dir, { withFileTypes: true });
-    for (const entry of entries) {
-      const full = path.join(dir, entry.name);
-      if (entry.isDirectory()) await walk(full);
-      else if (/\.(?:html|md|txt)$/i.test(entry.name)) files.push(full);
+    const downloaded = await waitForNewHtml(downloadDir, before, 90000);
+    const html = await fs.readFile(downloaded, 'utf8');
+    const config = extractGiftConfig(html);
+    check('5-导出', `${tier.key} 导出 HTML 含配置且已替换占位符`, Boolean(config) && !html.includes('__GIFT_CONFIG__'));
+    check('5-导出', `${tier.key} 导出 HTML 无禁用词/个人标识/5.20`, !findBanned(html) && !/5\.20/.test(html));
+    check('5-导出', `${tier.key} 导出 HTML 无外部资源引用`, !/<\/?(?:script|link)[^>]*(?:src|href)=["']https?:/i.test(html));
+    check('5-导出', `${tier.key} 导出文案/主题/开场正确`, config?.recipient === '测试收礼人' && config?.title === '献给测试收礼人的圣诞树' && config?.subtitle === '这是一棵测试树' && config?.message === '圣诞快乐，测试收礼人。' && config?.signature === 'To 测试收礼人' && config?.theme === 2 && config?.intro === true);
+    check('5-导出', `${tier.key} 导出照片数为 ${tier.maxPhotos} 且为 JPEG`, config?.photos?.length === tier.maxPhotos && config.photos.every((photo) => photo.src.startsWith('data:image/jpeg')));
+    check('5-导出', `${tier.key} 导出照片配文正确`, config?.photos?.[0]?.caption === '测试照片');
+    if (tier.key === 'classic') {
+      check('5-导出', 'classic 导出照片不含 angle/height', config.photos.every((photo) => !('angle' in photo) && !('height' in photo) && Object.keys(photo).sort().join(',') === 'caption,src'));
+    } else {
+      check('5-导出', 'upgrade 导出保留每张照片位置与首张手动位置', config.photos.every((photo) => Number.isFinite(photo.angle) && Number.isFinite(photo.height)) && config.photos[0].angle === 62 && config.photos[0].height === 74, JSON.stringify({ angle: config.photos[0].angle, height: config.photos[0].height }));
     }
-  }
-  return walk(rootDir).then(async () => {
-    for (const file of files) {
-      const text = await fs.readFile(file, 'utf8');
-      for (const term of BANNED_COPY_TERMS) {
-        let cursor = 0;
-        while ((cursor = text.indexOf(term, cursor)) >= 0) {
-          const before = text.slice(Math.max(0, cursor - 28), cursor);
-          const after = text.slice(cursor + term.length, cursor + term.length + 28);
-          const entry = {
-            file: path.relative(ROOT, file).replace(/\\/g, '/'),
-            term,
-            snippet: `${before.replace(/\s+/g, ' ')}【${term}】${after.replace(/\s+/g, ' ')}`,
-          };
-          hits.push(entry);
-          if (!isDisclaimedHit(text, cursor, term.length)) positiveHits.push(entry);
-          cursor += term.length;
-        }
+    check('4-生成器', `${tier.key} 生成/下载过程无错误与外部请求`, tracker.errors.length === 0 && tracker.failed.length === 0 && tracker.external.length === 0, [...tracker.errors, ...tracker.failed, ...tracker.external].slice(0, 3).join('；'));
+    runtimeErrors.push(...tracker.errors, ...tracker.failed, ...tracker.external);
+
+    const exportedPage = await createPage(browser);
+    try {
+      const exportedUrl = `${pathToFileURL(downloaded).href}?intro=0&quality=low&debug=1`;
+      await exportedPage.page.goto(exportedUrl, { waitUntil: 'load', timeout: 90000 });
+      await waitForStableCanvas(exportedPage.page, 120000);
+      const state = await exportedPage.page.evaluate(() => {
+        const canvas = document.querySelector('#scene') || document.querySelector('canvas');
+        const frames = (window.__treeDebug?.photoFrames || []).map((frame) => ({
+          angle: frame.angle,
+          height: frame.height,
+        }));
+        return {
+          title: document.title,
+          h1: document.querySelector('h1')?.textContent?.trim() || '',
+          frames,
+          canvasWidth: canvas?.width || 0,
+          canvasHeight: canvas?.height || 0,
+        };
+      });
+      const bands = countBands(state.frames.map((frame) => frame.height));
+      check('5-导出', `${tier.key} file:// 打开导出文件正常渲染 ${tier.maxPhotos} 张照片`, state.title === '献给测试收礼人的圣诞树' && state.h1 === '献给测试收礼人的圣诞树' && state.frames.length === tier.maxPhotos && state.canvasWidth > 100 && state.canvasHeight > 100, JSON.stringify({ bands, frames: state.frames.length }));
+      if (tier.key === 'classic') {
+        const heights = state.frames.map((frame) => frame.height);
+        check('5-导出', 'classic 6 张照片运行时单层弧形排布', bands.high === 0 && Math.max(...heights) - Math.min(...heights) < 10, `${Math.min(...heights)}-${Math.max(...heights)}`);
+      } else {
+        check('5-导出', 'upgrade 24 张照片运行时 3 层排布并保留手动位置', state.frames[0].angle === 62 && state.frames[0].height === 74 && bands.low > 0 && bands.mid > 0 && bands.high > 0, JSON.stringify(bands));
       }
+      check('5-导出', `${tier.key} 导出文件无控制台错误/无外部请求`, exportedPage.tracker.errors.length === 0 && exportedPage.tracker.failed.length === 0 && exportedPage.tracker.external.length === 0, [...exportedPage.tracker.errors, ...exportedPage.tracker.external].slice(0, 3).join('；'));
+      runtimeErrors.push(...exportedPage.tracker.errors, ...exportedPage.tracker.failed, ...exportedPage.tracker.external);
+      await screenshot(exportedPage.page, `product-qa-${tier.key}-export.png`);
+    } finally {
+      await exportedPage.page.close().catch(() => {});
     }
-    return {
-      files: files.length,
-      hits,
-      positiveHits,
-      hitFiles: [...new Set(hits.map((hit) => hit.file))],
-      positiveFiles: [...new Set(positiveHits.map((hit) => hit.file))],
-    };
-  });
-}
 
-async function testSalesAndCopy(browser) {
-  for (const required of [
-    'sales/产品页.html',
-    'sales/面包多上架文案.md',
-    'sales/Gumroad-listing-en.md',
-    'sales/上架清单.md',
-    'sales/自动回复与FAQ.md',
-    'sales/assets/sample-warm.jpg',
-    'sales/assets/sample-ice.jpg',
-    'sales/assets/sample-berry.jpg',
-  ]) {
-    check('5-上架', `销售文件存在 ${required}`, await exists(path.join(ROOT, required)));
-  }
-  const checklist = await fs.readFile(path.join(SALES_ROOT, '上架清单.md'), 'utf8');
-  check('5-上架', '上架清单列出三个真实 ZIP 文件名', Object.values(ZIP_NAMES).every((name) => checklist.includes(name)), Object.values(ZIP_NAMES).join(', '));
-  check('5-上架', '上架清单价格 39.9/129/299 与包一致', ['39.9', '129', '299'].every((price) => checklist.includes(price)));
-  const checklistReferenceFiles = [
-    'sales/砖块儿上架执行单.md',
-    'sales/Gumroad-listing-en.md',
-    'sales/自动回复与FAQ.md',
-    'sales/assets/sample-warm.jpg',
-    'sales/assets/sample-ice.jpg',
-    'sales/assets/sample-berry.jpg',
-    'sales/assets/cover-starter.png',
-    'sales/assets/cover-commercial.png',
-    'sales/assets/cover-pro.png',
-    'sales/产品页.html',
-  ];
-  const checklistReferences = [];
-  for (const item of checklistReferenceFiles) {
-    checklistReferences.push({
-      item,
-      exists: await exists(path.join(ROOT, item)),
-      mentioned: checklist.includes(item) || checklist.includes(path.basename(item)),
-    });
-  }
-  evidence['checklist-references'] = checklistReferences;
-  check(
-    '5-上架',
-    '上架清单引用文件全部存在且被提及',
-    checklistReferences.every((reference) => reference.exists && reference.mentioned),
-    checklistReferences
-      .filter((reference) => !reference.exists || !reference.mentioned)
-      .map((reference) => `${reference.item}(exists=${reference.exists},mentioned=${reference.mentioned})`)
-      .join(', ')
-  );
-  check(
-    '5-上架',
-    '上架清单覆盖面包多与 Gumroad 平台操作及自动发货动作',
-    /面包多/.test(checklist) && /Gumroad/.test(checklist) && /自动发货/.test(checklist) && /自动交付/.test(checklist)
-  );
-  const salesPageHtml = await fs.readFile(path.join(SALES_ROOT, '产品页.html'), 'utf8');
-  const landingPageHtml = await fs.readFile(path.join(ROOT, 'landing', 'index.html'), 'utf8');
-  const studioPageHtml = await fs.readFile(path.join(ROOT, 'studio', 'index.html'), 'utf8');
-  const sellerSourcePlaceholders = {
-    sales: countSellerPlaceholders(salesPageHtml),
-    landing: countSellerPlaceholders(landingPageHtml),
-    studio: countSellerPlaceholders(studioPageHtml),
-  };
-  evidence['seller-source-placeholders'] = sellerSourcePlaceholders;
-  evidence['sales-page-placeholders'] = sellerSourcePlaceholders.sales;
-  check(
-    '5-上架',
-    '产品页/落地页/studio 源文件无旧 CTA 占位符',
-    Object.values(sellerSourcePlaceholders).every((count) => count === 0),
-    Object.entries(sellerSourcePlaceholders)
-      .map(([key, count]) => `${key}=${count}`)
-      .join('，')
-  );
-
-  const server = await createStaticServer(ROOT, '/');
-  servers.push(server);
-  const sellerPages = [
-    {
-      key: 'sales',
-      label: '产品页',
-      url: `${server.origin}/sales/${encodeURIComponent('产品页.html')}`,
-      screenshotPrefix: 'product-qa-sales',
-    },
-    {
-      key: 'landing',
-      label: '根落地页',
-      url: `${server.origin}/landing/`,
-      screenshotPrefix: 'product-qa-landing',
-    },
-    {
-      key: 'studio',
-      label: 'studio 展示页',
-      url: `${server.origin}/studio/`,
-      screenshotPrefix: 'product-qa-studio',
-    },
-  ];
-  const sellerPageInfo = { sales: {}, landing: {}, studio: {} };
-  try {
-    for (const sellerPage of sellerPages) {
-      for (const [viewportName, viewport] of Object.entries(VIEWPORTS)) {
-        const context = await browser.createBrowserContext();
-        const page = await context.newPage();
-        const tracker = trackPage(page, server.origin);
-        await page.setViewport(viewport);
-        try {
-          await page.goto(sellerPage.url, { waitUntil: 'load', timeout: 60000 });
-          const info = await collectSellerPageInfo(page);
-          await checkPageBasics(page, tracker, '5-上架', `${sellerPage.label} ${viewportName}`);
-          check(
-            '5-上架',
-            `${sellerPage.label} ${viewportName} 无旧占位符残留`,
-            info.placeholderCount === 0,
-            `DOM 占位符 ${info.placeholderCount} 处`
-          );
-          check(
-            '5-上架',
-            `${sellerPage.label} ${viewportName} 内部锚点均有效`,
-            info.internalBroken.length === 0,
-            info.internalBroken.join(', ')
-          );
-          await sleep(900);
-          await screenshot(page, `${sellerPage.screenshotPrefix}-${viewportName}.png`);
-          sellerPageInfo[sellerPage.key][viewportName] = info;
-        } finally {
-          await context.close().catch(() => {});
-        }
+    const limitPage = await createPage(browser);
+    try {
+      const count = tier.maxPhotos + 1;
+      const photos = Array.from({ length: count }, (_, index) => ({
+        src: TINY_PHOTO,
+        caption: `p${index + 1}`,
+        angle: 80,
+        height: 90,
+      }));
+      const limitedHtml = injectGiftConfig(html, { ...config, recipient: '限制测试', photos });
+      const limitPath = path.join(workDir, `limit-${tier.key}.html`);
+      await fs.writeFile(limitPath, limitedHtml, 'utf8');
+      await limitPage.page.goto(`${pathToFileURL(limitPath).href}?intro=0&quality=low&debug=1`, { waitUntil: 'load', timeout: 90000 });
+      await waitForStableCanvas(limitPage.page, 90000);
+      const limitState = await limitPage.page.evaluate(() => ({
+        configPhotos: window.__treeDebug?.config?.photos?.length ?? -1,
+        frames: (window.__treeDebug?.photoFrames || []).length,
+        firstAngle: window.__treeDebug?.photoFrames?.[0]?.angle,
+        firstHeight: window.__treeDebug?.photoFrames?.[0]?.height,
+      }));
+      check('5-导出', `${tier.key} 单文件运行时照片上限为 ${tier.maxPhotos}`, limitState.configPhotos === tier.maxPhotos && limitState.frames === tier.maxPhotos, JSON.stringify(limitState));
+      if (tier.key === 'classic') {
+        check('5-导出', 'classic 单文件运行时忽略手动位置', limitState.firstAngle !== 80 && limitState.firstHeight !== 90, JSON.stringify(limitState));
+      } else {
+        check('5-导出', 'upgrade 单文件运行时保留手动位置', limitState.firstAngle === 80 && limitState.firstHeight === 90, JSON.stringify(limitState));
       }
+      runtimeErrors.push(...limitPage.tracker.errors);
+    } finally {
+      await limitPage.page.close().catch(() => {});
     }
   } finally {
-    servers.splice(servers.indexOf(server), 1);
-    await new Promise((resolve) => server.server.close(resolve));
+    await page.close().catch(() => {});
   }
-
-  const landingInfo = sellerPageInfo.landing.mobile;
-  const landingCards = mapSellerCards(landingInfo.cards);
-  const landingLinks = Object.fromEntries(
-    Object.entries(EXPECTED_TIERS).map(([tier]) => [tier, landingCards[tier]?.href || ''])
-  );
-  const landingStoreLink = landingInfo.finalCta;
-  const landingLinksValid = Object.fromEntries(
-    Object.entries(landingLinks).map(([tier, href]) => [tier, PRODUCT_URL_PATTERN.test(href)])
-  );
-  check(
-    '5-上架',
-    '根落地页三档价格与真实商品链接一一对应',
-    Object.entries(EXPECTED_TIERS).every(([tier, expected]) => {
-      const card = landingCards[tier];
-      return Boolean(
-        card &&
-          card.plan === expected.label &&
-          card.price.includes(expected.price) &&
-          PRODUCT_URL_PATTERN.test(card.href)
-      );
-    }) &&
-      new Set(Object.values(landingLinks)).size === 3,
-    Object.entries(EXPECTED_TIERS)
-      .map(([tier, expected]) => {
-        const card = landingCards[tier];
-        const linkOk = PRODUCT_URL_PATTERN.test(card?.href || '');
-        return `${tier}:${card?.plan === expected.label ? '档位匹配' : '档位错误'}/${card?.price?.includes(expected.price) ? '价格匹配' : '价格错误'}/${linkOk ? '链接有效' : '链接错误'}`;
-      })
-      .join('，')
-  );
-  check(
-    '5-上架',
-    '根落地页底部“前往平台购买”指向公开店铺主页',
-    STORE_URL_PATTERN.test(landingStoreLink),
-    STORE_URL_PATTERN.test(landingStoreLink) ? '砖块儿店铺链接格式有效' : '店铺链接格式错误'
-  );
-
-  const studioInfo = sellerPageInfo.studio.mobile;
-  const studioCards = mapSellerCards(studioInfo.cards);
-  check(
-    '5-上架',
-    'studio 三档 CTA 与根落地页映射一致',
-    Object.keys(EXPECTED_TIERS).every((tier) => studioCards[tier]?.href === landingLinks[tier]) &&
-      studioInfo.finalCta === landingStoreLink,
-    Object.keys(EXPECTED_TIERS)
-      .map((tier) => `${tier}:${studioCards[tier]?.href === landingLinks[tier] ? '一致' : '不一致'}`)
-      .join('，')
-  );
-  check(
-    '5-上架',
-    '根落地页与 studio 生成器入口解析到 builder 路径',
-    [landingInfo, studioInfo].every(
-      (info) =>
-        info.builderLinks.length > 0 &&
-        info.builderLinks.every((link) => /\/builder\/(?:index\.html)?$/i.test(link.resolved))
-    ),
-    `landing=${landingInfo.builderLinks.length}，studio=${studioInfo.builderLinks.length}`
-  );
-
-  const salesInfo = sellerPageInfo.sales.mobile;
-  const salesCards = mapSellerCards(salesInfo.cards);
-  check(
-    '5-上架',
-    '产品页三档价格与链接和根落地页一致',
-    Object.entries(EXPECTED_TIERS).every(([tier, expected]) => {
-      const card = salesCards[tier];
-      return Boolean(
-        card &&
-          card.plan === expected.label &&
-          card.price.includes(expected.price) &&
-          card.href === landingLinks[tier]
-      );
-    }),
-    Object.entries(EXPECTED_TIERS)
-      .map(([tier, expected]) => {
-        const card = salesCards[tier];
-        return `${tier}:${card?.plan === expected.label ? '档位匹配' : '档位错误'}/${card?.price?.includes(expected.price) ? '价格匹配' : '价格错误'}/${card?.href === landingLinks[tier] ? '链接一致' : '链接不一致'}`;
-      })
-      .join('，')
-  );
-
-  const salesTierCounts = { starter: 0, commercial: 0, pro: 0 };
-  for (const link of salesInfo.externalBuyLinks) {
-    for (const [tier, expectedUrl] of Object.entries(landingLinks)) {
-      if (expectedUrl && link.href === expectedUrl) salesTierCounts[tier] += 1;
-    }
-  }
-  const salesNavTier =
-    Object.keys(landingLinks).find((tier) => landingLinks[tier] === salesInfo.navCta) || 'wrong';
-  const salesHeroTier =
-    Object.keys(landingLinks).find((tier) => landingLinks[tier] === salesInfo.heroCta) || 'wrong';
-  const salesFinalTier =
-    Object.keys(landingLinks).find((tier) => landingLinks[tier] === salesInfo.finalCta) || 'wrong';
-  evidence['sales-cta-mapping'] = {
-    navCta: salesNavTier,
-    heroCta: salesHeroTier,
-    finalCta: salesFinalTier,
-    counts: salesTierCounts,
-    totalExternal: salesInfo.externalBuyLinks.length,
-  };
-  check(
-    '5-上架',
-    '产品页 6 处 CTA 全部指向三档真实商品（每档 2 处）',
-    salesInfo.externalBuyLinks.length === 6 &&
-      Object.values(salesTierCounts).every((count) => count === 2),
-    `总 CTA ${salesInfo.externalBuyLinks.length}，starter=${salesTierCounts.starter}，commercial=${salesTierCounts.commercial}，pro=${salesTierCounts.pro}`
-  );
-  check(
-    '5-上架',
-    '产品页导航/首屏/底部 CTA 映射正确',
-    salesNavTier === 'commercial' && salesHeroTier === 'starter' && salesFinalTier === 'pro',
-    `导航=${salesNavTier === 'commercial' ? '商用版' : '错误'}，首屏=${salesHeroTier === 'starter' ? '模板包' : '错误'}，底部=${salesFinalTier === 'pro' ? '创业版' : '错误'}`
-  );
-  check(
-    '5-上架',
-    '上架清单记录三档真实商品链接与无占位状态',
-    Object.keys(EXPECTED_TIERS).every((tier) => checklist.includes(landingLinks[tier])) &&
-      /已全部替换|无剩余占位符/.test(checklist) &&
-      /每档\s*2\s*处/.test(checklist),
-    '清单包含三档真实链接与每档 2 处 CTA 映射'
-  );
-
-  evidence['seller-pages'] = {
-    sales: {
-      title: salesInfo.title,
-      h1: salesInfo.h1,
-      cardCount: salesInfo.cards.length,
-      externalCtaCount: salesInfo.externalBuyLinks.length,
-      placeholderCount: salesInfo.placeholderCount,
-    },
-    landing: {
-      title: landingInfo.title,
-      h1: landingInfo.h1,
-      cardCount: landingInfo.cards.length,
-      storeLinkValid: STORE_URL_PATTERN.test(landingStoreLink),
-      placeholderCount: landingInfo.placeholderCount,
-    },
-    studio: {
-      title: studioInfo.title,
-      h1: studioInfo.h1,
-      cardCount: studioInfo.cards.length,
-      placeholderCount: studioInfo.placeholderCount,
-    },
-  };
-
-  const publicEndpointResults = [];
-  for (const tier of Object.keys(EXPECTED_TIERS)) {
-    const expected = EXPECTED_TIERS[tier];
-    const targetUrl = landingLinks[tier];
-    if (!landingLinksValid[tier]) {
-      publicEndpointResults.push({ tier, ok: false, error: 'invalid-url' });
-      check('5-上架', `公开商品页 ${tier} 可访问且价格/标题对应`, false, '链接格式不符');
-      continue;
-    }
-    try {
-      const response = await fetchTextWithRetry(targetUrl);
-      const title = (response.text.match(/<title[^>]*>([\s\S]*?)<\/title>/i)?.[1] || '')
-        .replace(/\s+/g, ' ')
-        .trim();
-      const titleMatched = title.includes(expected.titleToken);
-      const priceMatched = response.text.includes(expected.price);
-      publicEndpointResults.push({
-        tier,
-        status: response.status,
-        ok: response.ok,
-        titleMatched,
-        priceMatched,
-      });
-      check(
-        '5-上架',
-        `公开商品页 ${tier} 可访问且价格/标题对应`,
-        response.ok && titleMatched && priceMatched,
-        `HTTP ${response.status}，标题=${titleMatched ? '匹配' : '不匹配'}，价格=${priceMatched ? '匹配' : '不匹配'}`
-      );
-    } catch (error) {
-      const reason = error?.cause?.code || error?.name || 'request failed';
-      publicEndpointResults.push({ tier, ok: false, error: reason });
-      check('5-上架', `公开商品页 ${tier} 可访问且价格/标题对应`, false, reason);
-    }
-  }
-  if (STORE_URL_PATTERN.test(landingStoreLink)) {
-    try {
-      const response = await fetchTextWithRetry(landingStoreLink);
-      const title = (response.text.match(/<title[^>]*>([\s\S]*?)<\/title>/i)?.[1] || '')
-        .replace(/\s+/g, ' ')
-        .trim();
-      const titleMatched = /砖块儿/.test(title);
-      publicEndpointResults.push({ tier: 'store', status: response.status, ok: response.ok, titleMatched });
-      check(
-        '5-上架',
-        '公开店铺主页可访问',
-        response.ok && titleMatched,
-        `HTTP ${response.status}，标题=${titleMatched ? '匹配' : '不匹配'}`
-      );
-    } catch (error) {
-      const reason = error?.cause?.code || error?.name || 'request failed';
-      publicEndpointResults.push({ tier: 'store', ok: false, error: reason });
-      check('5-上架', '公开店铺主页可访问', false, reason);
-    }
-  } else {
-    publicEndpointResults.push({ tier: 'store', ok: false, error: 'invalid-url' });
-    check('5-上架', '公开店铺主页可访问', false, '店铺链接格式错误');
-  }
-  evidence['public-endpoints'] = publicEndpointResults;
-
-  const salesScan = await scanCopyTerms(SALES_ROOT);
-  const marketingScan = await scanCopyTerms(MARKETING_ROOT);
-  evidence['copy-scan'] = {
-    salesScan: {
-      files: salesScan.files,
-      hits: salesScan.hits.length,
-      hitFiles: salesScan.hitFiles,
-      positive: salesScan.positiveHits,
-      samples: salesScan.hits.slice(0, 30),
-    },
-    marketingScan: {
-      files: marketingScan.files,
-      hits: marketingScan.hits.length,
-      hitFiles: marketingScan.hitFiles,
-      positive: marketingScan.positiveHits,
-      samples: marketingScan.hits.slice(0, 30),
-    },
-  };
-  check('4-文案', 'sales 无正向违禁承诺（全文禁用词仅出现在否定/边界语境）', salesScan.positiveHits.length === 0, `字面命中 ${salesScan.hits.length} 处，正向命中 ${salesScan.positiveHits.length} 处`);
-  check('4-文案', 'marketing/product 无违禁承诺词', marketingScan.hits.length === 0, `字面命中 ${marketingScan.hits.length} 处`);
-
-  const listingCopy = await fs.readFile(path.join(SALES_ROOT, '面包多上架文案.md'), 'utf8');
-  const gumroad = await fs.readFile(path.join(SALES_ROOT, 'Gumroad-listing-en.md'), 'utf8');
-  const faq = await fs.readFile(path.join(SALES_ROOT, '自动回复与FAQ.md'), 'utf8');
-  check('4-文案', '面包多/Gumroad/自动回复三档价格一致', ['39.9', '129', '299'].every((price) => listingCopy.includes(price) && gumroad.includes(price) && faq.includes(price)));
-  check('4-文案', '销售文案明确不自动出链接/不自动托管/不承诺收益', /不会自动生成公开链接|不会自动出链接|不自动托管/.test(listingCopy + gumroad + faq));
-  check('4-文案', '销售文案准确区分模板包不含生成器', /模板包.*不含.*生成器|模板包.*no.*generator|不含可视化生成器/.test(listingCopy + gumroad + faq));
-  check(
-    '4-文案',
-    '面包多上架文案三档包含物与真实包一致',
-    /模板包\s*¥39\.9/.test(listingCopy) &&
-      /不含：可视化生成器/.test(listingCopy) &&
-      /商用版\s*¥129/.test(listingCopy) &&
-      /可视化生成器：/.test(listingCopy) &&
-      /落地页/.test(listingCopy) &&
-      /创业版\s*¥299/.test(listingCopy) &&
-      /7 天内容包/.test(listingCopy) &&
-      /一年版本更新/.test(listingCopy)
-  );
-  check(
-    '4-文案',
-    'Gumroad 英文三档包含物与真实包一致',
-    /Starter Template Pack — ¥39\.9/.test(gumroad) &&
-      /Not included: visual generator/.test(gumroad) &&
-      /Commercial Edition — ¥129/.test(gumroad) &&
-      /Browser-based visual generator:/.test(gumroad) &&
-      /Landing page/.test(gumroad) &&
-      /Pro Edition — ¥299/.test(gumroad) &&
-      /7-day content pack/.test(gumroad) &&
-      /One year of version updates/.test(gumroad)
-  );
-
-  const marketingD5 = await fs.readFile(path.join(MARKETING_ROOT, '7条短视频脚本.md'), 'utf8');
-  const marketingPlan = await fs.readFile(path.join(MARKETING_ROOT, '7天发布计划.md'), 'utf8');
-  const marketingComments = await fs.readFile(path.join(MARKETING_ROOT, '评论区置顶与自动回复.md'), 'utf8');
-  const marketingCaptions = await fs.readFile(path.join(MARKETING_ROOT, '文案与标签.md'), 'utf8');
-  const marketingCover = await fs.readFile(path.join(MARKETING_ROOT, '封面文案.md'), 'utf8');
-  const fiveTwentyFiles = {
-    '7条短视频脚本.md': marketingD5,
-    '7天发布计划.md': marketingPlan,
-    '评论区置顶与自动回复.md': marketingComments,
-    '文案与标签.md': marketingCaptions,
-    '封面文案.md': marketingCover,
-  };
-  const fiveTwentyMarketing = Object.fromEntries(
-    Object.entries(fiveTwentyFiles)
-      .map(([name, text]) => [name, findFiveTwentySkuHits(text)])
-      .filter(([, hits]) => hits.length > 0)
-  );
-  evidence['five-twenty-marketing'] = fiveTwentyMarketing;
-  check(
-    '4-文案',
-    '营销文案不把 5.20 描述为可购买的单份 SKU',
-    Object.keys(fiveTwentyMarketing).length === 0,
-    Object.keys(fiveTwentyMarketing).join('、') || '未把 5.20 写成售卖档位'
-  );
-
-  const script30 = await fs.readFile(path.join(MARKETING_ROOT, '30秒演示视频脚本.md'), 'utf8');
-  const script7 = await fs.readFile(path.join(MARKETING_ROOT, '7条短视频脚本.md'), 'utf8');
-  const storyboardResultCopy =
-    /结果弹层[^\n|]{0,40}显示文件大小和「送给/.test(script30) &&
-    /结果弹层显示文件大小和「送给/.test(script7);
-  const storyboardClaimsFilename = /显示保存的文件名|显示下载的 `?\.html`? 文件名/.test(script30 + script7);
-  check(
-    '4-文案',
-    '分镜结果弹层描述与实际界面一致（文件大小+送给称呼，不声称文件名）',
-    storyboardResultCopy && !storyboardClaimsFilename,
-    `描述匹配=${storyboardResultCopy}，仍声称文件名=${storyboardClaimsFilename}`
-  );
-
-  const builderHtml = await fs.readFile(path.join(ROOT, 'builder', 'index.html'), 'utf8');
-  const actualUiTokens = ['添加照片', '预览效果', '暖金', '冰蓝', '莓果'];
-  check(
-    '4-文案',
-    '短视频分镜引用的核心界面元素真实存在',
-    actualUiTokens.every((token) => builderHtml.includes(token)) &&
-      /添加照片/.test(script30 + script7) &&
-      /预览效果/.test(script30 + script7) &&
-      /单个 HTML|单文件 HTML/.test(script30 + script7)
-  );
-  check(
-    '4-文案',
-    '营销文案不承诺未实现的自动发布/自动部署能力',
-    findPositiveTerms(
-      script30 + script7 + marketingPlan + marketingComments + marketingCaptions,
-      ['一键发布', '立即上线', '自动部署上线', '自动生成分享链接', '已生成链接']
-    ).length === 0,
-    findPositiveTerms(
-      script30 + script7 + marketingPlan + marketingComments + marketingCaptions,
-      ['一键发布', '立即上线', '自动部署上线', '自动生成分享链接', '已生成链接']
-    )
-      .slice(0, 3)
-      .map((hit) => hit.snippet)
-      .join('；')
-  );
 }
 
-async function verifyManifest() {
-  const manifestPath = path.join(DIST_ROOT, 'build-manifest.json');
-  const manifest = JSON.parse(await fs.readFile(manifestPath, 'utf8'));
-  for (const product of manifest.products) {
-    const zipPath = path.join(DIST_ROOT, product.zipName);
-    const buffer = await fs.readFile(zipPath);
-    const hash = sha256(buffer);
-    check('1-结构', `${product.tier} manifest SHA256 与实际 ZIP 一致`, hash === product.sha256, `${hash} / ${product.sha256}`);
+async function acceptStaticHosting(tier, dir, browser) {
+  const server = await startStaticServer(dir);
+  const { page, tracker } = await createPage(browser);
+  try {
+    await page.goto(`http://127.0.0.1:${server.port}/`, { waitUntil: 'load', timeout: 60000 });
+    const rootTitle = await page.title();
+    check('6-部署', `${tier.key} 静态目录根页可访问且标题中立`, rootTitle === '献给最特别的你', rootTitle);
+
+    await page.goto(`http://127.0.0.1:${server.port}/builder/`, { waitUntil: 'networkidle0', timeout: 60000 });
+    await page.waitForSelector('#builder-form', { timeout: 15000 });
+    await page.waitForFunction(
+      () => document.querySelector('#btn-generate-label')?.textContent?.trim() === '生成圣诞树',
+      { timeout: 15000, polling: 100 }
+    );
+    const state = await page.evaluate(() => ({
+      label: document.querySelector('#btn-generate-label')?.textContent?.trim() || '',
+      payHidden: document.querySelector('#pay')?.hidden === true,
+      text: document.body.innerText,
+    }));
+    const payResponse = tracker.responses.find((item) => item.url.endsWith('/builder/pay.config.json'));
+    check('6-部署', `${tier.key} 部署后生成器走同一离线模板且无二次付款`, state.label === '生成圣诞树' && state.payHidden && !/5\.20/.test(state.text));
+    check('6-部署', `${tier.key} 部署后本地支付配置可读取且未被启用`, payResponse?.status === 200, payResponse ? String(payResponse.status) : 'no request');
+    check('6-部署', `${tier.key} 部署后无控制台错误/失败资源/外部请求`, tracker.errors.length === 0 && tracker.failed.length === 0 && tracker.external.length === 0, [...tracker.errors, ...tracker.failed, ...tracker.external].slice(0, 3).join('；'));
+    runtimeErrors.push(...tracker.errors, ...tracker.failed, ...tracker.external);
+  } finally {
+    await page.close().catch(() => {});
+    await server.close();
   }
 }
 
 async function main() {
   await fs.mkdir(SHOTS_DIR, { recursive: true });
   const startedAt = new Date().toISOString();
-  const tempParent = await fs.mkdtemp(path.join(os.tmpdir(), 'xd-product-independent-qa-'));
-  tempRoots.push(tempParent);
+  const tempRoot = await fs.mkdtemp(path.join(os.tmpdir(), 'xd-product-acceptance-'));
+  tempRoots.push(tempRoot);
   let browser;
-  let starterInfo;
-  let commercialInfo;
-  const tierDirs = new Map();
+
   try {
     check('0-环境', 'Chrome 可执行文件存在', await exists(CHROME), CHROME);
-    const nodeModules = path.join(ROOT, 'node_modules');
-    check('0-环境', 'puppeteer-core 已安装', await exists(path.join(nodeModules, 'puppeteer-core')));
+    check('0-环境', 'puppeteer-core 可用', await exists(path.join(ROOT, 'node_modules', 'puppeteer-core')));
     await verifyManifest();
 
     browser = await puppeteer.launch({
       executablePath: CHROME,
       headless: true,
-      args: ['--enable-webgl', '--ignore-gpu-blocklist', '--use-angle=swiftshader', '--no-first-run'],
+      args: [
+        '--enable-webgl',
+        '--ignore-gpu-blocklist',
+        '--use-angle=swiftshader',
+        '--no-first-run',
+      ],
     });
 
-    for (const tier of ['starter', 'commercial', 'pro']) {
-      console.log(`\n[${tier}] 解压与扫描`);
-      const zipPath = path.join(DIST_ROOT, ZIP_NAMES[tier]);
+    for (const tier of TIERS) {
+      console.log(`\n[${tier.key}] 独立验收开始…`);
+      const zipPath = path.join(DIST_ROOT, tier.zipName);
       const zipStat = await fs.stat(zipPath).catch(() => null);
-      check('1-结构', `${tier} ZIP 存在且非空`, Boolean(zipStat && zipStat.size > 0), zipStat ? `${zipStat.size} bytes` : 'missing');
       if (!zipStat) continue;
-      const base = await fs.mkdtemp(path.join(tempParent, `${tier}-`));
-      const dir = path.join(base, 'repo');
+      const zipBuffer = await fs.readFile(zipPath);
+      const tempDir = await fs.mkdtemp(path.join(tempRoot, `${tier.key}-`));
+      const dir = path.join(tempDir, 'repo');
       await fs.mkdir(dir, { recursive: true });
       extractZip(zipPath, dir);
-      const filesInfo = await scanExtractedPackage(tier, dir);
-      await verifyStructure(tier, dir, filesInfo);
-      const info = { tier, base, dir, zipPath, zipStat, filesInfo };
-      tierDirs.set(tier, info);
-      if (tier === 'starter') {
-        starterInfo = info;
-        console.log(`\n[${tier}] file:// 运行验证`);
-        await testStarterRuntime(dir, browser, base);
-      } else {
-        if (tier === 'commercial') commercialInfo = info;
-        console.log(`\n[${tier}] 子路径部署与生成器验证`);
-        await testBuilderTier(tier, dir, browser, base);
-        if (tier === 'commercial') {
-          console.log('\n[commercial] 临时副本重新构建');
-          await testCommercialBuild(dir);
-        }
-      }
-    }
+      const files = await listFiles(dir);
+      packages.push({
+        tier: tier.key,
+        label: tier.label,
+        zipName: tier.zipName,
+        zipBytes: zipStat.size,
+        fileCount: files.length,
+        sha256: sha256(zipBuffer),
+        maxPhotos: tier.maxPhotos,
+      });
 
-    if (commercialInfo && tierDirs.has('pro')) {
-      await testProExtras(tierDirs.get('pro').dir, commercialInfo.filesInfo.paths);
-    } else {
-      check('1-结构', 'pro 包已解压并与 commercial 对照', false);
+      await scanTier(tier, dir);
+      await acceptSingleFile(tier, dir, browser, tempDir);
+      await acceptBuilderFlow(tier, dir, browser, tempDir);
+      await acceptStaticHosting(tier, dir, browser);
+      console.log(`[${tier.key}] 独立验收完成`);
     }
-
-    console.log('\n[sales] 产品页与文案一致性');
-    await testSalesAndCopy(browser);
   } catch (error) {
-    check('0-环境', '验收脚本未发生未捕获异常', false, error.stack || error.message);
+    check('0-环境', '验收脚本未抛出未捕获异常', false, error.stack || error.message);
     runtimeErrors.push(error.stack || error.message);
   } finally {
     if (browser) await browser.close().catch(() => {});
-    for (const server of servers.splice(0)) {
-      await new Promise((resolve) => server.server.close(resolve));
-    }
-    for (const tempRoot of tempRoots) {
-      await fs.rm(tempRoot, { recursive: true, force: true }).catch(() => {});
+    for (const dir of tempRoots) {
+      await fs.rm(dir, { recursive: true, force: true }).catch(() => {});
     }
   }
 
-  const cleanupChecks = [];
-  for (const tempRoot of tempRoots) {
-    cleanupChecks.push({ path: tempRoot, removed: !(await exists(tempRoot)) });
+  for (const dir of tempRoots) {
+    check('7-清理', '临时目录已清理', !(await exists(dir)), dir);
   }
-  check('6-清理', '全部测试临时目录已清理', cleanupChecks.every((item) => item.removed), cleanupChecks.map((item) => `${path.basename(item.path)}=${item.removed}`).join(', '));
 
   const failed = checks.filter((item) => !item.pass);
   const summary = {
@@ -2157,20 +1124,37 @@ async function main() {
     passed: checks.length - failed.length,
     failed: failed.length,
     failedChecks: failed.map((item) => `[${item.category}] ${item.id} :: ${item.detail}`),
-    screenshots,
-    scans: scans.map((scan) => ({
-      tier: scan.tier,
-      files: scan.files,
-      privacyHits: scan.privacyHits.length,
-      forbiddenPaths: scan.forbiddenPaths.length,
-      qrFiles: scan.qrFiles.length,
-    })),
+    packages,
+    scans,
+    screenshots: [...new Set(screenshots)],
     runtimeErrors,
     evidence,
-    cleanupChecks,
   };
+
+  await fs.mkdir(DIST_ROOT, { recursive: true });
+  await fs.writeFile(
+    path.join(DIST_ROOT, 'acceptance-report.json'),
+    `${JSON.stringify(summary, null, 2)}\n`,
+    'utf8'
+  );
+
   console.log('\n=== ACCEPTANCE SUMMARY ===');
-  console.log(JSON.stringify(summary, null, 2));
+  console.log(
+    JSON.stringify(
+      {
+        total: summary.total,
+        passed: summary.passed,
+        failed: summary.failed,
+        failedChecks: summary.failedChecks,
+        packages: summary.packages,
+        scans: summary.scans,
+        runtimeErrors: summary.runtimeErrors,
+        screenshots: summary.screenshots.length,
+      },
+      null,
+      2
+    )
+  );
   if (failed.length) process.exitCode = 1;
 }
 
